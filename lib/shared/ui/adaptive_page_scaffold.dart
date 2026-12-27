@@ -76,9 +76,7 @@ class AdaptivePageScaffold extends StatelessWidget {
           actions: actions,
           bottom: bottom,
         ),
-        body: _wrapBodyInList
-            ? ListView(padding: const EdgeInsets.all(20), children: [body])
-            : body,
+        body: _wrapBodyInList ? _materialList(context) : body,
         bottomNavigationBar: bottomNavigationBar,
         floatingActionButton: floatingActionButton,
       );
@@ -110,11 +108,30 @@ class AdaptivePageScaffold extends StatelessWidget {
     );
   }
 
+  Widget _materialList(BuildContext context) {
+    final safe = MediaQuery.paddingOf(context);
+    return ListView(
+      padding: EdgeInsets.fromLTRB(
+        16 + safe.left,
+        16,
+        16 + safe.right,
+        20 + (bottomNavigationBar == null ? safe.bottom : 0),
+      ),
+      children: [
+        Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: SizedBox(width: double.infinity, child: body),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _hideOnScrollScaffold(BuildContext context) {
     final visible = ScrollChromeScope.visibleOf(context);
-    final pageBody = _wrapBodyInList
-        ? ListView(padding: const EdgeInsets.all(20), children: [body])
-        : body;
+    final pageBody = _wrapBodyInList ? _materialList(context) : body;
     // Plain Color, not WidgetState: M3 otherwise swaps to surfaceContainer.
     final appBarColor = Theme.of(context).scaffoldBackgroundColor;
     return Scaffold(
@@ -123,23 +140,36 @@ class AdaptivePageScaffold extends StatelessWidget {
         preferredSize: Size.fromHeight(
           kToolbarHeight + (bottom?.preferredSize.height ?? 0),
         ),
-        child: AnimatedSlide(
-          duration: scrollChromeAnimationOf(context),
-          curve: AppMotion.scrollChromeGlide,
-          offset: visible ? Offset.zero : const Offset(0, -1),
-          child: IgnorePointer(
-            ignoring: !visible,
-            child: AppBar(
-              title: titleWidget ?? Text(title),
-              actions: actions,
-              bottom: bottom,
-              backgroundColor: appBarColor,
-              elevation: 0,
-              scrolledUnderElevation: 0,
-              surfaceTintColor: Colors.transparent,
-              shadowColor: Colors.transparent,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            AnimatedSlide(
+              duration: scrollChromeAnimationOf(context),
+              curve: AppMotion.scrollChromeGlide,
+              offset: visible ? Offset.zero : const Offset(0, -1),
+              child: IgnorePointer(
+                ignoring: !visible,
+                child: AppBar(
+                  title: titleWidget ?? Text(title),
+                  actions: actions,
+                  bottom: bottom,
+                  backgroundColor: appBarColor,
+                  elevation: 0,
+                  scrolledUnderElevation: 0,
+                  surfaceTintColor: Colors.transparent,
+                  shadowColor: Colors.transparent,
+                ),
+              ),
             ),
-          ),
+            // Keep the status-bar background when the toolbar slides away.
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: MediaQuery.paddingOf(context).top,
+              child: IgnorePointer(child: ColoredBox(color: appBarColor)),
+            ),
+          ],
         ),
       ),
       body: pageBody,

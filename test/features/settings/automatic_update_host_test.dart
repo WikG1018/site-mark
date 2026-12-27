@@ -116,6 +116,32 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('home notice keeps its title and action on one compact row', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pump(tester, withFab: true);
+    final title = tester.getRect(find.text('发现新版本 1.0.34'));
+    final open = tester.getRect(find.byKey(const Key('view-automatic-update')));
+    final close = tester.getRect(
+      find.byKey(const Key('dismiss-automatic-update')),
+    );
+    final notice = tester.getRect(
+      find.byKey(const Key('automatic-update-notice')),
+    );
+    expect(notice.height, lessThanOrEqualTo(64));
+    expect(title.center.dy, closeTo(open.center.dy, 1));
+    expect(title.right, lessThanOrEqualTo(open.left));
+    expect(open.right, lessThanOrEqualTo(close.left));
+    for (final target in [open, close]) {
+      expect(target.shortestSide, greaterThanOrEqualTo(48));
+    }
+    await tester.tap(find.byKey(const Key('dismiss-automatic-update')));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('background completion cannot display a reminder', (
     tester,
   ) async {
@@ -130,6 +156,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('automatic-update-notice')), findsOneWidget);
     await tester.pump(const Duration(seconds: 9));
+    expect(
+      find.byKey(const Key('view-automatic-update')).hitTestable(),
+      findsNothing,
+    );
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('automatic-update-notice')), findsNothing);
     expect(lookup.calls, 1);
   });
@@ -147,6 +178,15 @@ void main() {
       expect(notice.left, greaterThanOrEqualTo(0));
       expect(notice.right, lessThanOrEqualTo(320));
       expect(notice.bottom, lessThanOrEqualTo(620));
+      final title = tester.getRect(find.textContaining('1.0.34'));
+      final action = tester.getRect(
+        find.descendant(
+          of: find.byKey(const Key('view-automatic-update')),
+          matching: find.byType(Text),
+        ),
+      );
+      expect(action.top, greaterThanOrEqualTo(title.bottom));
+      expect(action.left, closeTo(title.left, 1));
       await tester.tap(find.byKey(const Key('dismiss-automatic-update')));
       await tester.pumpAndSettle();
     });

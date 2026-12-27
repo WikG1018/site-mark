@@ -143,6 +143,24 @@ void main() {
   testWidgets('confirms originals, reports progress, and saves the ZIP', (
     tester,
   ) async {
+    await database.createPendingCapture(
+      id: 'original',
+      projectId: 'p1',
+      originalPath: '/fixture.jpg',
+      workLocation: 'A',
+      workContent: 'Work',
+      photographer: 'Test',
+      watermarkLocaleCode: 'zh',
+    );
+    await database.markCaptured(
+      captureId: 'original',
+      capturedAt: DateTime(2026, 1, 1),
+    );
+    await database.markRendering(
+      captureId: 'original',
+      originalSha256: 'a' * 64,
+    );
+    await database.markReady(captureId: 'original');
     final exportCompleter = Completer<ProjectBackupResult>();
     List<String>? exportedIds;
     bool? includedOriginals;
@@ -228,7 +246,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('backup-continue')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('exclude-private-originals')));
+    expect(find.byKey(const Key('exclude-private-originals')), findsNothing);
     await tester.pumpAndSettle();
 
     expect(saveCalls, 1);
@@ -279,7 +297,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('backup-continue')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('exclude-private-originals')));
+    expect(find.byKey(const Key('exclude-private-originals')), findsNothing);
     await tester.pumpAndSettle();
 
     expect(find.text('无法备份项目“二号项目”。请重试；若仍失败，请单独选择该项目备份。'), findsOneWidget);
@@ -317,7 +335,10 @@ void main() {
 
         await tester.tap(find.byKey(const Key('backup-continue')));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('exclude-private-originals')));
+        expect(
+          find.byKey(const Key('exclude-private-originals')),
+          findsNothing,
+        );
         await tester.pumpAndSettle();
 
         expect(find.text('存储空间不足，无法完成操作。请释放空间后重试。'), findsOneWidget);

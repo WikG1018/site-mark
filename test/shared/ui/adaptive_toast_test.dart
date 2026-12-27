@@ -10,6 +10,42 @@ Widget _harness(WidgetBuilder builder) {
 }
 
 void main() {
+  testWidgets('replacing a toast never leaves a hidden action in the overlay', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_harness((context) => const Text('host')));
+    final context = tester.element(find.text('host'));
+    showAppToast(
+      context,
+      'old',
+      action: AppToastAction(label: 'undo', onPressed: () {}),
+    );
+    await tester.pumpAndSettle();
+    showAppToast(context, 'new');
+    await tester.pumpAndSettle();
+    expect(find.text('old', skipOffstage: false), findsNothing);
+    expect(find.text('undo', skipOffstage: false), findsNothing);
+    expect(find.text('new'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('new'), findsNothing);
+  });
+
+  testWidgets(
+    'only the final toast survives multiple calls in the same frame',
+    (tester) async {
+      await tester.pumpWidget(_harness((context) => const Text('host')));
+      final context = tester.element(find.text('host'));
+      showAppToast(context, 'old');
+      showAppToast(context, 'new');
+      await tester.pumpAndSettle();
+      expect(find.text('old'), findsNothing);
+      expect(find.text('new'), findsOneWidget);
+      hideAppToast();
+      await tester.pumpAndSettle();
+    },
+  );
+
   testWidgets('shows a floating glass capsule, not a Material SnackBar', (
     tester,
   ) async {

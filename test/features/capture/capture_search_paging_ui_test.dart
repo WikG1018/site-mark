@@ -668,6 +668,68 @@ void main() {
     },
   );
 
+  testWidgets('crossing a date boundary only updates the date bar', (
+    tester,
+  ) async {
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    final source = _FakeCaptureQuerySource(
+      defaultPage: _page(
+        List.generate(
+          25,
+          (i) => _summary(i, capturedAt: DateTime(2026, 10, 31 - i)),
+        ),
+        hasMore: false,
+      ),
+    );
+    addTearDown(source.dispose);
+    addTearDown(database.close);
+    await tester.pumpWidget(
+      _localized(
+        database: database,
+        home: AllCapturesScreen(querySource: source),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final original = tester.widget<CapturePagedList>(
+      find.byType(CapturePagedList),
+    );
+    final label = find.byKey(const Key('visible-capture-date'));
+    final date = tester.widget<Text>(label).data;
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -450));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(label).data, isNot(date));
+    expect(
+      identical(
+        tester.widget<CapturePagedList>(find.byType(CapturePagedList)),
+        original,
+      ),
+      isTrue,
+    );
+    await _unmount(tester);
+  });
+
+  testWidgets(
+    'replacing a populated pager with an empty one cancels the old feed',
+    (tester) async {
+      final oldSource = _FakeCaptureQuerySource(
+        defaultPage: _page([_summary(1)], hasMore: false),
+      );
+      final newSource = _FakeCaptureQuerySource();
+      final oldPager = CapturePagerController(oldSource);
+      final newPager = CapturePagerController(newSource);
+      addTearDown(oldSource.dispose);
+      addTearDown(newSource.dispose);
+      addTearDown(oldPager.dispose);
+      addTearDown(newPager.dispose);
+      await oldPager.setQuery(const CaptureListQuery());
+      await tester.pumpWidget(_pagedHarness(oldPager, oldSource));
+      expect(oldSource.watchedRows.hasListener, isTrue);
+      await tester.pumpWidget(_pagedHarness(newPager, newSource));
+      expect(oldSource.watchedRows.hasListener, isFalse);
+      await _unmount(tester);
+    },
+  );
+
   testWidgets('grouped list reports the topmost visible date while scrolling', (
     tester,
   ) async {
@@ -980,6 +1042,47 @@ void main() {
       await _unmount(tester);
     },
   );
+
+  testWidgets('one record per day still builds only the viewport and cache', (
+    tester,
+  ) async {
+    final rows = List.generate(
+      50,
+      (i) => _summary(i, capturedAt: DateTime(2026, 10, 31 - i)),
+    );
+    final source = _FakeCaptureQuerySource()
+      ..enqueue(() async => _page(rows, hasMore: true));
+    final controller = CapturePagerController(source);
+    addTearDown(() async {
+      controller.dispose();
+      await source.dispose();
+    });
+    await controller.setQuery(const CaptureListQuery());
+    final dates = <String?>[];
+    await tester.pumpWidget(
+      _pagedHarness(
+        controller,
+        source,
+        grouped: true,
+        onVisibleGroupChanged: dates.add,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(dates.last, _dateKey(rows.first));
+    expect(source.pageQueries, hasLength(1));
+    expect(
+      find.byKey(const Key('row-capture-49'), skipOffstage: false),
+      findsNothing,
+    );
+    expect(
+      find.textContaining('区域 ', skipOffstage: false).evaluate().length,
+      lessThan(25),
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -260));
+    await tester.pumpAndSettle();
+    expect(dates.last, isNot(_dateKey(rows.first)));
+    await _unmount(tester);
+  });
 
   testWidgets('row entrance fires once per row and settles the top band', (
     tester,

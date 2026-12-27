@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -475,9 +476,10 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                 child: _ProjectHeader(
                   project: project,
-                  captureCount:
-                      _pagerController.state.totalCount ??
-                      _pagerController.state.rows.length,
+                  captureCount: math.max(
+                    _pagerController.state.totalCount ?? 0,
+                    _pagerController.state.rows.length,
+                  ),
                   editing: _selectionController.editing,
                   onToggleSelection: () {
                     if (_selectionController.editing) {
@@ -874,6 +876,14 @@ class _DeleteProjectDialogState extends State<_DeleteProjectDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
+                strings.deleteProjectIrreversible,
+                style: TextStyle(
+                  color: colors.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
                 strings.deleteProjectSummary(
                   projectName: widget.preview.projectName,
                   captureCount: widget.preview.captureCount,
@@ -882,11 +892,6 @@ class _DeleteProjectDialogState extends State<_DeleteProjectDialog> {
               ),
               const SizedBox(height: 16),
               Text(strings.deleteProjectRetentionNotice),
-              const SizedBox(height: 8),
-              Text(
-                strings.deleteProjectIrreversible,
-                style: TextStyle(color: colors.error),
-              ),
               if (_failed) ...[
                 const SizedBox(height: 12),
                 Text(
@@ -1019,12 +1024,12 @@ class _ProjectHeader extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          TextButton(
-            key: const Key('edit-captures'),
-            onPressed: onToggleSelection,
-            child: Text(editing ? strings.done : strings.selectRecords),
-          ),
+          if (editing || captureCount > 0)
+            TextButton(
+              key: const Key('edit-captures'),
+              onPressed: onToggleSelection,
+              child: Text(editing ? strings.done : strings.selectRecords),
+            ),
         ],
       ),
     );

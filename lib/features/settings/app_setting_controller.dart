@@ -3,6 +3,11 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sitemark/app.dart';
 import 'package:sitemark/data/app_database.dart';
+import 'package:sitemark/data/nas_sync_database.dart';
+
+final nasEnabledProvider = FutureProvider.autoDispose<bool>(
+  (ref) async => (await ref.watch(databaseProvider).nasSyncConfig()).enabled,
+);
 
 /// Centralizes [AppSetting] read/persist logic for all settings sub-pages.
 ///

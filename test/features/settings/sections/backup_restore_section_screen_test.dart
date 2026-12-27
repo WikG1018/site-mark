@@ -106,13 +106,11 @@ void main() {
     );
     await pumpScreen(tester, dependencies: dependencies);
 
+    expect(find.textContaining('SiteMark 导出的'), findsOneWidget);
+    expect(pickerCalls, 0);
     await tester.tap(find.byKey(const Key('restore-projects')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('SiteMark 导出的'), findsWidgets);
-    expect(pickerCalls, 0);
 
-    await tester.tap(find.byKey(const Key('choose-restore-zip')));
-    await tester.pumpAndSettle();
     expect(pickerCalls, 1);
     expect(find.text('源项目'), findsWidgets);
     expect(find.text('1 张照片'), findsOneWidget);
@@ -153,8 +151,6 @@ void main() {
 
     await tester.tap(find.byKey(const Key('restore-projects')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('choose-restore-zip')));
-    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, '取消'));
     await tester.pumpAndSettle();
     expect(discardCalls, 1);
@@ -183,8 +179,6 @@ void main() {
 
     await tester.tap(find.byKey(const Key('restore-projects')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('choose-restore-zip')));
-    await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
@@ -210,8 +204,6 @@ void main() {
     );
 
     await tester.tap(find.byKey(const Key('restore-projects')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('choose-restore-zip')));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));
@@ -266,8 +258,6 @@ void main() {
         );
         await tester.tap(find.byKey(const Key('restore-projects')));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('choose-restore-zip')));
-        await tester.pumpAndSettle();
 
         expect(
           find.textContaining(failureEntry.value),
@@ -297,8 +287,6 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('restore-projects')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('choose-restore-zip')));
-    await tester.pumpAndSettle();
 
     expect(find.text('备份未包含水印设置，将使用默认设置'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -325,8 +313,6 @@ void main() {
 
     await tester.tap(find.byKey(const Key('restore-projects')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('choose-restore-zip')));
-    await tester.pumpAndSettle();
 
     expect(pickerCalls, 1);
     expect(find.text('无法打开备份文件选择器，请重试'), findsOneWidget);
@@ -334,8 +320,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('restore-projects')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('choose-restore-zip')), findsOneWidget);
-    expect(pickerCalls, 1);
+    expect(pickerCalls, 2);
   });
 
   testWidgets('picker cancellation stays silent and re-enables restore', (
@@ -355,13 +340,15 @@ void main() {
 
     await tester.tap(find.byKey(const Key('restore-projects')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('choose-restore-zip')));
-    await tester.pumpAndSettle();
     expect(find.byType(SnackBar), findsNothing);
 
     await tester.tap(find.byKey(const Key('restore-projects')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('choose-restore-zip')), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      tester.widget<ListTile>(find.byKey(const Key('restore-projects'))).onTap,
+      isNotNull,
+    );
   });
 
   test('typed restore failures have distinct localized messages', () {
@@ -441,8 +428,6 @@ void main() {
         );
         await tester.tap(find.byKey(const Key('restore-projects')));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('choose-restore-zip')));
-        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('restore-confirm')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
@@ -481,8 +466,6 @@ void main() {
       );
 
       await tester.tap(find.byKey(const Key('restore-projects')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('choose-restore-zip')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('restore-confirm')));
       await tester.pumpAndSettle();
@@ -577,8 +560,6 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('restore-projects')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('choose-restore-zip')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('restore-confirm')));
       await tester.pumpAndSettle();
@@ -677,8 +658,6 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('restore-projects')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('choose-restore-zip')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('restore-confirm')));
       await tester.pumpAndSettle();

@@ -292,6 +292,16 @@ void main() {
     (tester) async {
       final database = AppDatabase.forTesting(NativeDatabase.memory());
       await database.createProject(id: 'project-1', name: 'Project');
+      await database.createPendingCapture(
+        id: 'sample',
+        projectId: 'project-1',
+        originalPath: '/sample.jpg',
+        workLocation: 'A',
+        workContent: 'Check',
+        photographer: 'QA',
+        watermarkLocaleCode: 'zh',
+      );
+      await database.markFailed(captureId: 'sample', reason: 'example');
       final container = ProviderContainer(
         overrides: [databaseProvider.overrideWithValue(database)],
       );

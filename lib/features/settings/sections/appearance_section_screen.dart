@@ -73,23 +73,37 @@ class AppearanceSectionScreen extends ConsumerWidget {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (final swatch in accentSwatches)
-                    AccentChoiceChip(
-                      key: swatch.key,
-                      argb: swatch.argb,
-                      label: accentLabel(strings, swatch.argb),
-                      selected: settings.appSeedColorArgb == swatch.argb,
-                      onSelected: () => ref
-                          .read(appSettingControllerProvider.notifier)
-                          .update(
-                            (s) => s.copyWith(appSeedColorArgb: swatch.argb),
+              LayoutBuilder(
+                builder: (context, box) {
+                  // Nine swatches: keep a balanced 3 x 3 grid at phone widths.
+                  final cell = (box.maxWidth - 16) / 3;
+                  final threeAcross =
+                      cell >= 96 &&
+                      MediaQuery.textScalerOf(context).scale(14) <= 16 &&
+                      strings.locale.languageCode == 'zh';
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final swatch in accentSwatches)
+                        SizedBox(
+                          width: threeAcross ? cell : null,
+                          child: AccentChoiceChip(
+                            key: swatch.key,
+                            argb: swatch.argb,
+                            label: accentLabel(strings, swatch.argb),
+                            selected: settings.appSeedColorArgb == swatch.argb,
+                            onSelected: () => ref
+                                .read(appSettingControllerProvider.notifier)
+                                .update(
+                                  (s) =>
+                                      s.copyWith(appSeedColorArgb: swatch.argb),
+                                ),
                           ),
-                    ),
-                ],
+                        ),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 16),
             ],

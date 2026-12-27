@@ -689,9 +689,28 @@ void main() {
     });
   });
 
+  testWidgets('empty records show no selection affordance', (tester) async {
+    await runWithRouter(tester, (_) async {
+      await tester.tap(find.byKey(const Key('root-destination-records')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('edit-captures')), findsNothing);
+      expect(find.byKey(const Key('root-dock')), findsOneWidget);
+    });
+  });
+
   testWidgets('all-records selection replaces the root dock in place', (
     tester,
   ) async {
+    await database.createPendingCapture(
+      id: 'sample',
+      projectId: 'project-1',
+      originalPath: '/sample.jpg',
+      workLocation: 'A',
+      workContent: 'Check',
+      photographer: 'QA',
+      watermarkLocaleCode: 'zh',
+    );
+    await database.markFailed(captureId: 'sample', reason: 'example');
     await runWithRouter(tester, (_) async {
       await tester.tap(find.byKey(const Key('root-destination-records')));
       await tester.pumpAndSettle();

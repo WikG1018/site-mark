@@ -48,6 +48,71 @@ CapturePageCursor _cursor(CaptureSummary row) => (
 );
 
 void main() {
+  test(
+    'a removed newest cursor cannot keep restarting the first page',
+    () async {
+      final source = _ControlledCaptureQuerySource();
+      addTearDown(source.dispose);
+      final controller = CapturePagerController(source);
+      addTearDown(controller.dispose);
+      final first = controller.setQuery(
+        const CaptureListQuery(searchText: 'q'),
+      );
+      final latest = _summary('latest', minute: 3);
+      source.emitNewest('q', _cursor(latest));
+      source.completePage('q', _page([latest], hasMore: false));
+      await first;
+      await Future<void>.delayed(Duration.zero);
+      final refresh = controller.refresh();
+      source.completePage('q', _page([_summary('older')], hasMore: false));
+      await refresh;
+      expect(source.pageRequestCount, 2);
+      expect(controller.state.initialLoading, isFalse);
+    },
+  );
+
+  test(
+    'events during a read trigger a single catch-up, not a refresh loop',
+    () async {
+      final source = _ControlledCaptureQuerySource();
+      addTearDown(source.dispose);
+      final controller = CapturePagerController(source);
+      addTearDown(controller.dispose);
+      final first = controller.setQuery(
+        const CaptureListQuery(searchText: 'q'),
+      );
+      source.emitNewest('q', _cursor(_summary('late', minute: 2)));
+      await Future<void>.delayed(Duration.zero);
+      source.completePage('q', _page([_summary('older')], hasMore: false));
+      await first;
+      expect(source.pageRequestCount, 2);
+      source.completePage('q', _page([_summary('older')], hasMore: false));
+      await Future<void>.delayed(Duration.zero);
+      expect(source.pageRequestCount, 2);
+      expect(controller.state.initialLoading, isFalse);
+    },
+  );
+
+  test('identical database replays do not rebuild a loaded page', () async {
+    final source = _ControlledCaptureQuerySource();
+    addTearDown(source.dispose);
+    final controller = CapturePagerController(source);
+    addTearDown(controller.dispose);
+    final first = controller.setQuery(const CaptureListQuery(searchText: 'q'));
+    source.completePage(
+      'q',
+      _page([_summary('one'), _summary('two')], hasMore: false),
+    );
+    await first;
+    var changes = 0;
+    controller.addListener(() => changes++);
+    controller.replaceWatchedRows([_summary('two'), _summary('one')]);
+    expect(changes, 0);
+    controller.replaceWatchedRows([_summary('one', projectName: 'renamed')]);
+    expect(changes, 1);
+    expect(controller.state.rows.first.projectName, 'renamed');
+  });
+
   test('drops an older response after query changes', () async {
     final source = _ControlledCaptureQuerySource();
     addTearDown(source.dispose);

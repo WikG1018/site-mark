@@ -23,9 +23,7 @@ Future<CaptureFilter?> showCaptureFilterSheet({
     useSafeArea: true,
     isScrollControlled: true,
     showDragHandle: true,
-    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-        ? AnimationStyle.noAnimation
-        : null,
+    sheetAnimationStyle: AppMotion.sheetStyleOf(context),
     builder: (_) => CaptureFilterSheet(
       initial: initial,
       projects: projects,
@@ -117,7 +115,12 @@ class _CaptureFilterSheetState extends State<CaptureFilterSheet> {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      // ModalBottomSheet's useSafeArea only insets the top and sides.
+      padding: EdgeInsets.only(
+        bottom:
+            MediaQuery.viewInsetsOf(context).bottom +
+            MediaQuery.paddingOf(context).bottom,
+      ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * 0.82,
@@ -167,7 +170,7 @@ class _CaptureFilterSheetState extends State<CaptureFilterSheet> {
                     _section(
                       context,
                       animationKey: const Key('filter-year-opacity'),
-                      label: strings.allYears,
+                      label: strings.filterYear,
                       enabled: _years.isNotEmpty,
                       children: [
                         _choice<int?>(
@@ -192,7 +195,7 @@ class _CaptureFilterSheetState extends State<CaptureFilterSheet> {
                     _section(
                       context,
                       animationKey: const Key('filter-month-opacity'),
-                      label: strings.allMonths,
+                      label: strings.filterMonth,
                       enabled: _draft.year != null,
                       children: [
                         _choice<int?>(
@@ -217,7 +220,7 @@ class _CaptureFilterSheetState extends State<CaptureFilterSheet> {
                     _section(
                       context,
                       animationKey: const Key('filter-day-opacity'),
-                      label: strings.allDays,
+                      label: strings.filterDay,
                       enabled: _draft.year != null && _draft.month != null,
                       children: [
                         _choice<int?>(

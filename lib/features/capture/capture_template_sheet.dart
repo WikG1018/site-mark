@@ -308,89 +308,111 @@ class _CaptureTemplateSheetState extends State<_CaptureTemplateSheet> {
         key: const Key('capture-template-keyboard-padding'),
         duration: duration,
         curve: AppMotion.standard,
-        padding: EdgeInsets.only(bottom: viewInsets.bottom),
-        child: FractionallySizedBox(
-          heightFactor: 0.9,
-          child: Material(
-            key: const Key('capture-template-sheet'),
-            color: Theme.of(context).colorScheme.surface,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          strings.captureTemplates,
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                      ),
-                      TextButton.icon(
-                        key: const Key('capture-template-create'),
-                        onPressed: _writing ? null : _openCreate,
-                        icon: const Icon(Icons.add),
-                        label: Text(strings.captureTemplateCreate),
-                      ),
-                    ],
-                  ),
-                ),
-                AnimatedSize(
-                  key: const Key('capture-template-editor-size'),
-                  duration: duration,
-                  curve: AppMotion.standard,
-                  alignment: Alignment.topCenter,
-                  child: _editorMode == null
-                      ? const SizedBox.shrink()
-                      : _TemplateEditor(
-                          mode: _editorMode!,
-                          nameController: _nameController,
-                          locationController: _locationController,
-                          contentController: _contentController,
-                          photographerController: _photographerController,
-                          error: _error,
-                          writing: _writing,
-                          onCancel: _closeEditor,
-                          onSave: _save,
-                        ),
-                ),
-                if (_editorMode == null && _error != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                    child: Text(
-                      _error!,
-                      key: const Key('capture-template-write-error'),
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+        padding: EdgeInsets.only(
+          bottom: viewInsets.bottom + MediaQuery.paddingOf(context).bottom,
+        ),
+        child: StreamBuilder<List<CaptureTemplate>>(
+          stream: _templates,
+          builder: (context, snapshot) {
+            final compact =
+                _editorMode == null &&
+                !snapshot.hasError &&
+                (snapshot.data?.isEmpty ?? true);
+            return FractionallySizedBox(
+              heightFactor: compact ? null : 0.9,
+              child: Material(
+                key: const Key('capture-template-sheet'),
+                color: Theme.of(context).colorScheme.surface,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              strings.captureTemplates,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                          Flexible(
+                            child: TextButton.icon(
+                              key: const Key('capture-template-create'),
+                              onPressed: _writing ? null : _openCreate,
+                              icon: const Icon(Icons.add),
+                              label: Text(strings.captureTemplateCreate),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                Expanded(
-                  child: StreamBuilder<List<CaptureTemplate>>(
-                    stream: _templates,
-                    builder: (context, snapshot) {
-                      final child = snapshot.hasError
-                          ? _TemplateLoadError(onRetry: () => setState(_reload))
-                          : snapshot.hasData
-                          ? _TemplateList(
-                              templates: snapshot.data!,
-                              enabled: !_writing,
-                              onApply: _apply,
-                              onRename: _openRename,
-                              onDelete: _confirmDelete,
-                            )
-                          : const Center(child: AdaptiveProgressIndicator());
-                      return AnimatedSwitcher(
-                        key: const Key('capture-template-switcher'),
+                    Flexible(
+                      flex: _editorMode == null ? 0 : 3,
+                      child: AnimatedSize(
+                        key: const Key('capture-template-editor-size'),
                         duration: duration,
-                        child: child,
-                      );
-                    },
-                  ),
+                        curve: AppMotion.standard,
+                        alignment: Alignment.topCenter,
+                        child: _editorMode == null
+                            ? const SizedBox.shrink()
+                            : _TemplateEditor(
+                                mode: _editorMode!,
+                                nameController: _nameController,
+                                locationController: _locationController,
+                                contentController: _contentController,
+                                photographerController: _photographerController,
+                                error: _error,
+                                writing: _writing,
+                                onCancel: _closeEditor,
+                                onSave: _save,
+                              ),
+                      ),
+                    ),
+                    if (_editorMode == null && _error != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                        child: Text(
+                          _error!,
+                          key: const Key('capture-template-write-error'),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    Flexible(
+                      flex: 1,
+                      child: Builder(
+                        builder: (context) {
+                          final child = snapshot.hasError
+                              ? _TemplateLoadError(
+                                  onRetry: () => setState(_reload),
+                                )
+                              : snapshot.hasData
+                              ? _TemplateList(
+                                  templates: snapshot.data!,
+                                  enabled: !_writing,
+                                  onApply: _apply,
+                                  onRename: _openRename,
+                                  onDelete: _confirmDelete,
+                                )
+                              : const Center(
+                                  heightFactor: 2,
+                                  child: AdaptiveProgressIndicator(),
+                                );
+                          return AnimatedSwitcher(
+                            key: const Key('capture-template-switcher'),
+                            duration: duration,
+                            child: child,
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -514,9 +536,15 @@ class _TemplateList extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     if (templates.isEmpty) {
-      return Center(
+      return Padding(
         key: const ValueKey('capture-template-empty'),
-        child: Text(strings.captureTemplateEmpty),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+        child: Text(
+          strings.captureTemplateEmpty,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
       );
     }
     final ordered = [...templates]

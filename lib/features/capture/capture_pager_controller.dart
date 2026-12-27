@@ -80,7 +80,7 @@ final class CapturePagerController extends ChangeNotifier {
   bool _atTop = true;
   CapturePageCursor? _nextCursor;
   CapturePageCursor? _newestCursor;
-  CapturePageCursor? _observedNewestCursor;
+  CapturePageCursor? _newestDuringLoad;
   StreamSubscription<CapturePageCursor?>? _newestSubscription;
   CaptureListQuery? _watchedQuery;
 
@@ -91,7 +91,7 @@ final class CapturePagerController extends ChangeNotifier {
     final generation = ++_generation;
     _nextCursor = null;
     _newestCursor = null;
-    _observedNewestCursor = null;
+    _newestDuringLoad = null;
     _state = CapturePagerState(query: query, initialLoading: true);
     _emit();
     _watchNewestCursor(query);
@@ -104,6 +104,9 @@ final class CapturePagerController extends ChangeNotifier {
     if (_disposed) return Future.value();
     final generation = ++_generation;
     final query = _state.query;
+    // Only a cursor observed *during* this read can justify a catch-up.
+    // The previous newest row may already have been deleted.
+    _newestDuringLoad = null;
     _state = _state.copyWith(
       initialLoading: true,
       loadingMore: false,
@@ -168,10 +171,20 @@ final class CapturePagerController extends ChangeNotifier {
       for (final row in watchedRows) row.capture.id: row,
     };
     if (replacements.isEmpty) return;
-    final rows = _state.rows
-        .map((row) => replacements[row.capture.id] ?? row)
-        .toList(growable: false);
-    _state = _state.copyWith(rows: rows);
+    List<CaptureSummary>? changed;
+    final rows = _state.rows;
+    for (var i = 0; i < rows.length; i++) {
+      final row = rows[i];
+      final next = replacements[row.capture.id];
+      if (next == null ||
+          (next.projectName == row.projectName &&
+              next.capture == row.capture)) {
+        continue;
+      }
+      (changed ??= rows.toList(growable: false))[i] = next;
+    }
+    if (changed == null) return;
+    _state = _state.copyWith(rows: changed);
     _emit();
   }
 
@@ -202,13 +215,15 @@ final class CapturePagerController extends ChangeNotifier {
   }
 
   void _handleNewestCursor(CapturePageCursor? cursor) {
-    if (_disposed || cursor == null) return;
-    _observedNewestCursor = cursor;
-    if (_state.initialLoading) return;
+    if (_disposed) return;
+    if (_state.initialLoading) {
+      _newestDuringLoad = cursor;
+      return;
+    }
+    if (cursor == null) return;
     final current = _newestCursor;
     if (current == null) {
       if (_atTop) {
-        _observedNewestCursor = null;
         unawaited(refresh());
       } else if (!_state.hasNewer) {
         _state = _state.copyWith(hasNewer: true);
@@ -247,9 +262,11 @@ final class CapturePagerController extends ChangeNotifier {
         nextPageError: null,
       );
       _newestCursor = rows.isEmpty ? null : _cursorFor(rows.first);
+      final observed = _newestDuringLoad;
+      _newestDuringLoad = null;
       _emit();
-      final observed = _observedNewestCursor;
-      if (observed != null &&
+      if (_isCurrent(generation) &&
+          observed != null &&
           (_newestCursor == null || _isNewer(observed, _newestCursor!))) {
         _handleNewestCursor(observed);
       }

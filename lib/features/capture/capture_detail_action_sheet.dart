@@ -26,7 +26,7 @@ Future<CaptureDetailAction?> showCaptureDetailActionSheet(
           key: const Key('delete-original'),
           label: strings.deleteOriginal,
           icon: Icons.cleaning_services_outlined,
-          subtitle: strings.confirmClearOriginals(1),
+          subtitle: strings.clearOriginalNotice,
           result: CaptureDetailAction.deleteOriginal,
         ),
       AppSheetAction(

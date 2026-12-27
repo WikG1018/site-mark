@@ -329,6 +329,12 @@ void main() {
                 .colors;
         final lensSheen =
             (decoration('glass-lens-sheen').gradient! as LinearGradient).colors;
+        // The lens is neutral even in dark mode. Use a single light falloff,
+        // with no bright band returning at the bottom.
+        expect(lens.r, lens.g);
+        expect(lens.g, lens.b);
+        expect(lensSheen, hasLength(2));
+        expect(lensSheen.first.a, greaterThan(lensSheen.last.a));
         double contrast(Color a, Color b) {
           final x = a.computeLuminance();
           final y = b.computeLuminance();

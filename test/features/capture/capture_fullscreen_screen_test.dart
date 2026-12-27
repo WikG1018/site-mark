@@ -799,6 +799,55 @@ void main() {
     ]);
   });
 
+  testWidgets(
+    'long fullscreen sessions evict distant page state, not neighbors',
+    (tester) async {
+      final resolutions = <int, int>{};
+      final photos = List.generate(
+        24,
+        (i) => CaptureFullscreenPhoto(
+          id: 'p$i',
+          resolvePath: () async {
+            resolutions[i] = (resolutions[i] ?? 0) + 1;
+            return null;
+          },
+        ),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            locale: const Locale('zh'),
+            supportedLocales: AppStrings.supportedLocales,
+            localizationsDelegates: const [
+              AppStrings.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: CaptureFullscreenScreen(photos: photos),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
+      final first = tester
+          .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+          .transformationController!;
+      for (var i = 1; i < photos.length; i++) {
+        pages.jumpToPage(i);
+        await tester.pumpAndSettle();
+      }
+      pages.jumpToPage(22);
+      await tester.pumpAndSettle();
+      expect(resolutions[22], 1);
+      expect(() => first.addListener(() {}), throwsFlutterError);
+      pages.jumpToPage(0);
+      await tester.pumpAndSettle();
+      expect(resolutions[0], 2);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('requests another batch at two photos from the older edge', (
     tester,
   ) async {

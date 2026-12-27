@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:sitemark/design_tokens.dart';
 import 'package:sitemark/domain/release_check.dart';
 import 'package:sitemark/l10n/app_strings.dart';
+import 'package:sitemark/motion.dart';
 import 'package:sitemark/navigation/scroll_chrome.dart';
 import 'package:sitemark/platform/automatic_update_controller.dart';
 import 'package:sitemark/shared/ui/floating_dock_layout.dart';
@@ -128,12 +129,12 @@ class _AutomaticUpdateHostState extends State<AutomaticUpdateHost>
         (!canShow && _notice != null)) {
       _schedule();
     }
-    final strings = AppStrings.of(context);
+    final notice = _notice;
     return Stack(
       fit: StackFit.expand,
       children: [
         widget.child,
-        if (_notice case final notice? when canShow)
+        if (canShow)
           Positioned(
             left: 16,
             right: 16,
@@ -144,58 +145,25 @@ class _AutomaticUpdateHostState extends State<AutomaticUpdateHost>
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: GlassSurface(
-                      key: const Key('automatic-update-notice'),
-                      borderRadius: const BorderRadius.all(AppRadius.xl),
-                      opacity: .94,
-                      child: Padding(
-                        padding: const EdgeInsets.only(
-                          left: 16,
-                          top: 8,
-                          bottom: 8,
-                          right: 4,
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.system_update_outlined),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    strings.newVersionFound(
-                                      notice.versionLabel ?? '',
-                                    ),
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.titleSmall,
-                                  ),
-                                  TextButton(
-                                    key: const Key('view-automatic-update'),
-                                    onPressed: () {
-                                      _dismiss();
-                                      widget.onOpen();
-                                    },
-                                    child: Text(strings.viewUpdate),
-                                  ),
-                                ],
-                              ),
+                child: IgnorePointer(
+                  ignoring: notice == null,
+                  child: ExcludeSemantics(
+                    excluding: notice == null,
+                    child: AnimatedSwitcher(
+                      duration: AppMotion.durationOf(context, AppMotion.short4),
+                      switchInCurve: AppMotion.standard,
+                      switchOutCurve: AppMotion.standardAccelerate,
+                      transitionBuilder: _transition,
+                      child: notice == null
+                          ? null
+                          : _UpdateNotice(
+                              version: notice.versionLabel ?? '',
+                              onView: () {
+                                _dismiss();
+                                widget.onOpen();
+                              },
+                              onDismiss: _dismiss,
                             ),
-                            IconButton(
-                              key: const Key('dismiss-automatic-update'),
-                              tooltip: strings.dismissUpdateReminder,
-                              onPressed: _dismiss,
-                              icon: const Icon(Icons.close),
-                            ),
-                          ],
-                        ),
-                      ),
                     ),
                   ),
                 ),
@@ -203,6 +171,91 @@ class _AutomaticUpdateHostState extends State<AutomaticUpdateHost>
             ),
           ),
       ],
+    );
+  }
+
+  static Widget _transition(Widget child, Animation<double> animation) {
+    return FadeTransition(
+      opacity: animation,
+      child: SlideTransition(
+        position: Tween(
+          begin: const Offset(0, .09),
+          end: Offset.zero,
+        ).animate(animation),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _UpdateNotice extends StatelessWidget {
+  const _UpdateNotice({
+    required this.version,
+    required this.onView,
+    required this.onDismiss,
+  });
+
+  final String version;
+  final VoidCallback onView;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final strings = AppStrings.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: GlassSurface(
+        key: const Key('automatic-update-notice'),
+        borderRadius: const BorderRadius.all(AppRadius.xl),
+        boxShadow: AppShadow.chrome(context),
+        opacity: .94,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 5, 4, 5),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.arrow_circle_up_outlined,
+                  size: 22,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OverflowBar(
+                    alignment: MainAxisAlignment.spaceBetween,
+                    spacing: 8,
+                    children: [
+                      Text(
+                        strings.newVersionFound(version),
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      TextButton(
+                        key: const Key('view-automatic-update'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsetsDirectional.only(end: 8),
+                        ),
+                        onPressed: onView,
+                        child: Text(strings.viewUpdate),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  key: const Key('dismiss-automatic-update'),
+                  tooltip: strings.dismissUpdateReminder,
+                  onPressed: onDismiss,
+                  iconSize: 19,
+                  color: theme.colorScheme.onSurfaceVariant,
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

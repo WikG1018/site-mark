@@ -69,20 +69,20 @@ class LocationPermissionPrompt extends StatelessWidget {
         const Icon(Icons.location_on_outlined, size: 20),
         const SizedBox(width: 8),
         Expanded(
+          flex: 2,
           child: Text(
             strings.locationPermissionExplanation,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
-        TextButton(
-          key: const Key('location-permission-enable'),
-          onPressed: onEnable,
-          child: Text(
-            openSettings ? strings.openSettingsLabel : strings.enableLocation,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+        Flexible(
+          fit: FlexFit.loose,
+          child: TextButton(
+            key: const Key('location-permission-enable'),
+            onPressed: onEnable,
+            child: Text(
+              openSettings ? strings.openSettingsLabel : strings.enableLocation,
+            ),
           ),
         ),
         IconButton(
@@ -90,7 +90,6 @@ class LocationPermissionPrompt extends StatelessWidget {
           icon: const Icon(Icons.close),
           onPressed: onDismiss,
           tooltip: strings.dismiss,
-          visualDensity: VisualDensity.compact,
         ),
       ],
     );

@@ -62,7 +62,10 @@ class FloatingDockLayout extends StatelessWidget {
             child: _slideChrome(
               visible: chromeVisible,
               duration: chromeDuration,
-              hiddenOffset: const Offset(0, 1.8),
+              hiddenOffset: Offset(
+                0,
+                1 + (bottomSafeArea + floatingDockReservedSpace) / 48,
+              ),
               child: action,
             ),
           ),
@@ -76,7 +79,7 @@ class FloatingDockLayout extends StatelessWidget {
           child: _slideChrome(
             visible: chromeVisible,
             duration: chromeDuration,
-            hiddenOffset: const Offset(0, 1.5),
+            hiddenOffset: Offset(0, 1.5 + bottomSafeArea / floatingDockHeight),
             child: AnimatedSwitcher(
               key: dockKey,
               duration: duration,

@@ -52,27 +52,28 @@ class _StorageSectionScreenState extends ConsumerState<StorageSectionScreen> {
     final strings = AppStrings.of(context);
     final usage = ref.watch(storageUsageProvider);
     return AdaptivePageScaffold(
-      title:
-          MediaQuery.textScalerOf(context).scale(22) > 25 ||
-              MediaQuery.sizeOf(context).width < 360
-          ? strings.storageScopeCompact
-          : strings.storageScope,
+      title: strings.storageMenuLabel,
+      actions: [
+        IconButton(
+          key: const Key('storage-refresh'),
+          onPressed: () => ref.invalidate(storageUsageProvider),
+          tooltip: strings.refreshStorage,
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
       body: Column(
         key: const Key('storage-section'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Spacer(),
-              IconButton(
-                key: const Key('storage-refresh'),
-                onPressed: () => ref.invalidate(storageUsageProvider),
-                tooltip: strings.refreshStorage,
-                icon: const Icon(Icons.refresh),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            child: Text(
+              strings.storageScope,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
-            ],
+            ),
           ),
-          const SizedBox(height: 8),
           usage.when(
             data: (value) => Column(
               children: [

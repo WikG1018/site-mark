@@ -97,6 +97,41 @@ void main() {
     expect(client.appendCalls, hasLength(1));
   });
 
+  test(
+    'synchronous registration errors do not poison later captures',
+    () async {
+      client.failSynchronously = true;
+      await expectLater(scheduler.enqueue('a'), throwsStateError);
+      client.failSynchronously = false;
+      await scheduler.enqueue('b');
+      expect(client.appendCalls.single.captureId, 'b');
+    },
+  );
+
+  for (final background in [false, true]) {
+    test(
+      'one failed enqueue does not strand other captures (background: $background)',
+      () async {
+        await seedCaptured('a');
+        await seedCaptured('b');
+        await seedCaptured('c');
+        client.failFirstAppend = true;
+        final run = background
+            ? reconcilePendingCapturesForBackground(
+                database: database,
+                client: client,
+              )
+            : scheduler.reconcilePending();
+        await expectLater(run, throwsStateError);
+        expect(
+          client.appendCalls.map((call) => call.captureId),
+          unorderedEquals(['a', 'b', 'c']),
+        );
+        expect(client.reconcileScheduled, background ? 1 : 0);
+      },
+    );
+  }
+
   test('retry re-enqueues with the same queue and tag', () async {
     // retry now resets the record before enqueueing, so seed a `failed`
     // capture (the only state from which a manual retry is meaningful) first.
@@ -446,12 +481,19 @@ class _RecordingBackgroundWorkClient implements BackgroundWorkClient {
   bool initialized = false;
   int initializeCalls = 0;
   int initializeFailures = 0;
+  bool failSynchronously = false;
+  bool failFirstAppend = false;
   int reconcileScheduled = 0;
   Completer<void>? initializeGate;
   void Function()? dispatcher;
 
   @override
-  Future<void> initialize(void Function() dispatcher) async {
+  Future<void> initialize(void Function() dispatcher) {
+    if (failSynchronously) throw StateError('sync failure');
+    return _initialize(dispatcher);
+  }
+
+  Future<void> _initialize(void Function() dispatcher) async {
     initializeCalls++;
     initialized = true;
     this.dispatcher = dispatcher;
@@ -482,6 +524,9 @@ class _RecordingBackgroundWorkClient implements BackgroundWorkClient {
         tag: tag,
       ),
     );
+    if (failFirstAppend && appendCalls.length == 1) {
+      throw StateError('queue unavailable');
+    }
   }
 }
 

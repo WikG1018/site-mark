@@ -429,8 +429,8 @@ class AppStrings {
   String get editRecord => _english ? 'Edit record' : '编辑记录';
   String get deleteRecord => _english ? 'Delete record' : '删除记录';
   String get deleteRecordPrompt => _english
-      ? 'Delete the published image, private original, and local record? This cannot be undone.'
-      : '将同时删除已发布成片、私有原图和本地记录，且无法撤销。';
+      ? 'Removes the record, its app files and the copy saved to the gallery by SiteMark.'
+      : '同时删除应用内照片和工程印记保存到相册的成片。';
   String get regenerateWatermark =>
       _english ? 'Regenerate watermark' : '重新生成水印';
   String get watermarkSettings => _english ? 'Watermark settings' : '水印设置';
@@ -488,6 +488,9 @@ class AppStrings {
   String get noMatchingProjects =>
       _english ? 'No matching projects' : '没有匹配的项目';
   String get allProjects => _english ? 'All projects' : '全部项目';
+  String get filterYear => _english ? 'Year' : '年份';
+  String get filterMonth => _english ? 'Month' : '月份';
+  String get filterDay => _english ? 'Day' : '日期';
   String get allYears => _english ? 'All years' : '全部年份';
   String get allMonths => _english ? 'All months' : '全部月份';
   String get allDays => _english ? 'All days' : '全部日期';
@@ -508,6 +511,9 @@ class AppStrings {
   String get filteredEmpty =>
       _english ? 'No records match the current filters' : '没有符合筛选条件的记录';
   String get retryProcessing => _english ? 'Retry processing' : '重新处理';
+  String get retryProcessingFailed => _english
+      ? 'Could not start processing again. Reopen the app and check the photo status.'
+      : '未能启动重新处理，请重新打开应用查看照片状态。';
 
   // Global settings and About
   String get settingsCaptureAndRecords =>
@@ -527,6 +533,8 @@ class AppStrings {
       _english ? 'New-project watermark defaults' : '新建项目水印默认值';
   String get appThemeColor => _english ? 'App theme color' : '应用主题色';
   String get about => _english ? 'About' : '关于';
+  String get softwareUpdate => _english ? 'Software update' : '软件更新';
+  String get appInfo => _english ? 'App information' : '应用信息';
   String get version => _english ? 'Version' : '版本';
   String get checkForUpdates => _english ? 'Check for updates' : '检查更新';
   String get automaticUpdateChecks =>
@@ -547,7 +555,7 @@ class AppStrings {
   String get checkForUpdatesFailed => _english
       ? 'Could not check for updates. Check the network and try again.'
       : '无法检查更新。请检查网络后再试。';
-  String get openReleasePage => _english ? 'Open release page' : '打开发布页';
+  String get openReleasePage => _english ? 'View release notes' : '查看更新内容';
   String get downloadUpdate => _english ? 'Download update' : '下载更新';
   String get installUpdate => _english ? 'Install update' : '安装更新';
   String get updateVerifying => _english ? 'Verifying package…' : '正在校验安装包…';
@@ -557,8 +565,17 @@ class AppStrings {
       _english ? 'Download complete. Ready to install.' : '下载完成，可以安装更新。';
   String get updateCancelled => _english ? 'Download cancelled.' : '下载已取消。';
   String get updateDownloadNote => _english
-      ? 'The download stays in app-private storage. You can leave this page and return. Android may stop it if the app is closed; retry then. Installation always requires your confirmation. Do not uninstall the current app.'
-      : '安装包保存在应用私有空间，可离开此页后返回查看。应用被系统关闭时下载可能中断，重新下载即可。安装须由你确认，请勿卸载当前应用。';
+      ? 'Keep the app installed. Android will ask you to confirm installation.'
+      : '请勿卸载当前应用，安装时需由你确认。';
+  String get updateWhileDownloading => _english
+      ? 'You can leave this page. If Android stops the download, return here to retry.'
+      : '可以离开此页。如系统中断下载，请返回重试。';
+  String get updateAvailableLabel => _english ? 'Update available' : '可更新';
+  String get updateDownloaded => _english ? 'Ready to install' : '待安装';
+  String get updateNeedsAccess => _english ? 'Permission needed' : '待授权';
+  String get updateRetryLabel => _english ? 'Retry update' : '更新待重试';
+  String updateProgressLabel(int value) =>
+      _english ? 'Downloading $value%' : '下载中 $value%';
   String get updateNetworkFailed => _english
       ? 'Download failed. Check your network and retry, or switch the source.'
       : '下载失败，请检查网络后重试，或切换更新来源。';
@@ -575,7 +592,7 @@ class AppStrings {
       ? 'Android requires permission to install updates from SiteMark. Allow this source in Settings, then return and tap Install update.'
       : 'Android 要求允许工程印记安装更新。请在系统设置中允许此来源，然后返回点击“安装更新”。';
   String get updatePermissionAction =>
-      _english ? 'Allow update installation' : '允许安装更新';
+      _english ? 'Open system settings' : '去系统设置';
   String get updatePackageUnavailable => _english
       ? 'No verified package matches this installation. Open the release page for help; do not uninstall the current app.'
       : '未找到与当前安装类型匹配且可校验的安装包，请查看发布页；不要卸载当前应用。';
@@ -623,7 +640,10 @@ class AppStrings {
       _english ? 'App storage (excludes gallery)' : '应用占用（不含系统相册）';
   String get storageScopeCompact => _english ? 'Excl. gallery' : '占用（不含相册）';
   // 二级菜单入口使用的短标签（storageScope 太长，不适合 ListTile 标题）。
-  String get storageMenuLabel => _english ? 'Storage' : '储存';
+  String get storageMenuLabel => _english ? 'Storage' : '存储空间';
+  String get enabledLabel => _english ? 'On' : '已开启';
+  String get disabledLabel => _english ? 'Off' : '未开启';
+  String get locationPending => _english ? 'System permission needed' : '待系统授权';
   String get storageTotal => _english ? 'Total' : '合计';
   String get privateOriginals => _english ? 'Private originals' : '私有原图';
   String get privateWatermarked =>
@@ -651,11 +671,10 @@ class AppStrings {
   String get clear => _english ? 'Clear' : '清理';
 
   // Non-blocking location permission UX
-  String get locationPermissionExplanation => _english
-      ? 'Add GPS to photos (capture works without it).'
-      : '为照片记录 GPS（拒绝后仍可拍摄）';
+  String get locationPermissionExplanation =>
+      _english ? 'Location is off. You can still take photos.' : '定位未授权，仍可拍摄';
   String get dismiss => _english ? 'Dismiss' : '关闭';
-  String get enableLocation => _english ? 'Enable location' : '开启定位';
+  String get enableLocation => _english ? 'Allow' : '去授权';
   String get openSettingsLabel => _english ? 'Open settings' : '打开设置';
   String get locationLabel => _english ? 'Location' : '定位';
   String get enabled => _english ? 'Enabled' : '已开启';
@@ -676,7 +695,7 @@ class AppStrings {
   String get exportSelection => _english ? 'Export selection' : '导出所选';
   String get saveToGallery => _english ? 'Save to gallery' : '保存到相册';
   String get clearOriginals => _english ? 'Clear originals' : '清理原图';
-  String get deleteAll => _english ? 'Delete all' : '全部删除';
+  String get deleteAll => _english ? 'Delete selected' : '删除所选';
   String currentVisibleDate(String date) =>
       _english ? 'Current visible date: $date' : '当前可见日期：$date';
   String selectedCount(int n) => _english ? '$n selected' : '已选 $n 张';
@@ -685,12 +704,15 @@ class AppStrings {
   String actionResult(int succeeded, int skipped, int failed) => _english
       ? 'Succeeded $succeeded, skipped $skipped, failed $failed'
       : '成功 $succeeded，跳过 $skipped，失败 $failed';
-  String confirmClearOriginals(int n) => _english
-      ? 'Confirm clearing $n originals? Watermarked photos, published images, database records and photo numbers are preserved.'
-      : '确认清理 $n 张原图？水印成片、已发布图片、数据库记录和编号会保留。';
+  String get clearOriginalNotice => _english
+      ? 'Clears the private original after 5 seconds unless undone. Keeps the watermark and gallery photos.'
+      : '5 秒内可撤销。保留水印成片、相册照片和记录。';
+  String deletePhotoTitle(int n) => _english
+      ? 'Delete $n selected ${n == 1 ? "photo" : "photos"}?'
+      : '删除选中的 $n 张照片？';
   String confirmDeleteAll(int n) => _english
-      ? 'Confirm permanently deleting $n photos? Originals, watermarked photos, published images and database records will be deleted.'
-      : '确认彻底删除 $n 张照片？将删除原图、成片、已发布图片和数据库记录。';
+      ? 'This cannot be undone. Removes the $n selected ${n == 1 ? "record" : "records"}, private originals, watermarked photos and their gallery copies saved by SiteMark. Imported source photos and exported backups stay intact.'
+      : '此操作无法撤销。将删除 $n 条记录、应用内原图和成片，以及工程印记保存到相册的对应成片。导入来源照片和已导出备份不受影响。';
   String get originalRetained => _english ? 'Original retained' : '原图已保留';
   String get watermarkedPhoto => _english ? 'Watermarked' : '成片';
   String get originalPhoto => _english ? 'Original' : '原图';
@@ -706,7 +728,7 @@ class AppStrings {
       ? 'Watermarked photo unavailable. Choose Edit record in the top-right menu to regenerate it.'
       : '成片不可用，可从右上角菜单选择“编辑记录”重新生成。';
   String get originalClearedSnackbar => _english ? 'Original cleared' : '原图已清理';
-  String get deleteOriginal => _english ? 'Delete original' : '删除原图';
+  String get deleteOriginal => _english ? 'Clear app original' : '仅清理应用内原图';
   String get originalCleared => _english ? 'Original cleared' : '原图已清理';
   String get originalMissing => _english ? 'Original missing' : '原图缺失';
 
@@ -722,17 +744,14 @@ class AppStrings {
       : '在支持的设备上使用壁纸动态取色（Material You）';
   String get completionNotificationTitle =>
       _english ? 'Completion notifications' : '完成通知';
-  String get completionNotificationSubtitle => _english
-      ? 'Send a local notification when background processing finishes'
-      : '后台处理完成后发送本地通知';
+  String get completionNotificationSubtitle =>
+      _english ? 'Notify me when photos are ready' : '水印处理完成后通知我';
   String get autoPublishToGalleryTitle =>
       _english ? 'Save to gallery' : '保存至相册';
-  String get autoPublishToGallerySubtitle => _english
-      ? 'Automatically publish watermarked photos after processing'
-      : '处理完成后自动将水印照片保存到系统相册';
-  String get locationCaptureSubtitle => _english
-      ? 'Attach foreground location when capturing (system permission also required)'
-      : '拍照时附加前台定位（仍需系统定位权限）';
+  String get autoPublishToGallerySubtitle =>
+      _english ? 'Save watermarked photos automatically' : '自动保存水印照片';
+  String get locationCaptureSubtitle =>
+      _english ? 'Add location when taking photos' : '拍照时记录位置';
   String get notificationReadyTitle => _english ? 'Photo ready' : '照片处理完成';
   String notificationReadyBody(String photoNumber) => _english
       ? '$photoNumber finished processing. Tap to view.'
@@ -801,6 +820,8 @@ class AppStrings {
   String get continueLabel => _english ? 'Continue' : '继续';
   String get noProjectsToBackup =>
       _english ? 'No projects available to back up' : '暂无可备份项目';
+  String originalsToBackUp(int count) =>
+      _english ? 'Private originals: $count' : '可备份的应用内原图：$count 张';
   String get includePrivateOriginals =>
       _english ? 'Include private originals' : '包含私有原图';
   String get includePrivateOriginalsConsequence => _english
@@ -927,10 +948,10 @@ class AppStrings {
   String get platformDifferences => _english ? 'Platform differences' : '平台差异';
   String get backgroundProcessingDescription => _english
       ? 'Watermark processing finishes automatically in the background; photos that are not yet processed are caught up in the background.'
-      : '水印处理在拍摄后自动于后台完成，未完成的照片会在后台继续补拍。';
+      : '拍摄后，未完成的水印任务会继续处理，不会重新拍照。';
   String get backgroundProcessingIosNote => _english
       ? 'On iOS, background catch-up is scheduled opportunistically by the system when the device is idle; it is not guaranteed to run right after a capture.'
-      : '在 iOS 上，后台补拍由系统安排在设备空闲时机会性执行，不保证拍完立刻处理。';
+      : '在 iOS 上，后台处理由系统安排在设备空闲时机会性执行，不保证拍完立刻处理。';
   String get photoLibraryDeleteConfirmationNote => _english
       ? 'A system confirmation dialog may appear when photos are deleted from the photo library.'
       : '删除系统相册中的照片时，可能弹出系统确认框。';

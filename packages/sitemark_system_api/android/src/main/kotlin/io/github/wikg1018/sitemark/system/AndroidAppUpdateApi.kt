@@ -63,6 +63,8 @@ internal class AndroidAppUpdateApi(private val context: Context) : AppUpdateApi 
         }
     }
 
+    override fun canInstallUpdates(): Boolean = context.packageManager.canRequestPackageInstalls()
+
     override fun openInstallPermissionSettings() {
         val current = activity ?: throw FlutterError("no_activity", "Open About to install an update", null)
         current.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))

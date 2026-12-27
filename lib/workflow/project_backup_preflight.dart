@@ -17,6 +17,7 @@ class ProjectBackupProjectSnapshot {
     required this.projectName,
     required this.disposition,
     required this.readyCount,
+    this.originalCount = 0,
     required this.processingCount,
     required this.failedCount,
   });
@@ -25,6 +26,7 @@ class ProjectBackupProjectSnapshot {
   final String? projectName;
   final ProjectBackupDisposition disposition;
   final int readyCount;
+  final int originalCount;
   final int processingCount;
   final int failedCount;
 }
@@ -40,6 +42,8 @@ class ProjectBackupSnapshot {
 
   int get processingCount =>
       projects.fold(0, (sum, project) => sum + project.processingCount);
+  int get originalCount =>
+      projects.fold(0, (sum, project) => sum + project.originalCount);
   int get failedCount =>
       projects.fold(0, (sum, project) => sum + project.failedCount);
 }
@@ -96,6 +100,13 @@ class ProjectBackupPreflightService {
           projectName: project.name,
           disposition: disposition,
           readyCount: ready,
+          originalCount: captures
+              .where(
+                (row) =>
+                    row.status == CaptureStatus.ready &&
+                    row.originalDeletedAt == null,
+              )
+              .length,
           processingCount: processing,
           failedCount: failed,
         ),

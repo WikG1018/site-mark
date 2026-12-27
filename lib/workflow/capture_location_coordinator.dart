@@ -125,9 +125,10 @@ final class CaptureLocationCoordinator {
   /// that pending-location rows are finalized (and thus visible to
   /// `capturesAwaitingProcessing`) before the scheduler reconciles.
   Future<void> reconcilePendingLocations() async {
-    for (final row in await database.capturesAwaitingLocationResolution()) {
-      await resolve(row.id, fallback: null, enqueue: false);
-    }
+    await reconcileCaptureRows(
+      await database.capturesAwaitingLocationResolution(),
+      (id) => resolve(id, enqueue: false),
+    );
   }
 
   bool _validGps(double? latitude, double? longitude) {

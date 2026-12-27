@@ -7,6 +7,7 @@ import 'package:sitemark/app.dart';
 import 'package:sitemark/background/nas_background_scheduler.dart';
 import 'package:sitemark/data/nas_sync_database.dart';
 import 'package:sitemark/domain/nas_sync.dart';
+import 'package:sitemark/features/settings/app_setting_controller.dart';
 import 'package:sitemark/features/settings/settings_section_scaffold.dart';
 import 'package:sitemark/l10n/app_strings.dart';
 import 'package:sitemark/motion.dart';
@@ -564,6 +565,7 @@ class _NasSyncSectionScreenState extends ConsumerState<NasSyncSectionScreen> {
                   (_rootController.text.trim().isEmpty
                       ? '/'
                       : _rootController.text.trim()));
+      final store = ref.read(nasCredentialStoreProvider);
       await database.saveNasSyncConfig(
         protocol: _protocol,
         host: host,
@@ -579,7 +581,7 @@ class _NasSyncSectionScreenState extends ConsumerState<NasSyncSectionScreen> {
         enabled: _enabled,
         syncMode: _syncMode,
       );
-      final store = ref.read(nasCredentialStoreProvider);
+      if (mounted) ref.invalidate(nasEnabledProvider);
       if (typedPassword.isNotEmpty) {
         await store.write(typedPassword);
         _passwordController.clear();

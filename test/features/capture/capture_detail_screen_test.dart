@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:sitemark/app.dart';
+import 'package:sitemark/background/capture_background_scheduler.dart';
 import 'package:sitemark/data/app_database.dart';
 import 'package:sitemark/domain/capture_failure.dart';
 import 'package:sitemark/domain/capture_file_info.dart';
@@ -18,6 +19,7 @@ import 'package:sitemark/features/capture/capture_image_preview.dart';
 import 'package:sitemark/l10n/app_strings.dart';
 import 'package:sitemark/platform/platform_services.dart';
 import 'package:sitemark/shared/ui/adaptive_segmented_button.dart';
+import 'package:sitemark/shared/ui/adaptive_toast.dart';
 import 'package:sitemark/workflow/capture_media_service.dart';
 import 'package:sitemark_system_api/sitemark_system_api.dart';
 
@@ -30,12 +32,15 @@ void main() {
 
   Widget buildDetailApp({
     required CaptureMediaService mediaService,
+    CaptureBackgroundScheduler? scheduler,
     CaptureRecord? initialCapture,
     Locale locale = const Locale('zh'),
   }) {
     return ProviderScope(
       overrides: [
         databaseProvider.overrideWithValue(database),
+        if (scheduler != null)
+          captureBackgroundSchedulerProvider.overrideWithValue(scheduler),
         captureOutputPathsProvider.overrideWithValue(paths),
         captureMediaServiceProvider.overrideWithValue(mediaService),
       ],
@@ -59,6 +64,7 @@ void main() {
 
   Future<void> pumpReadyDetail(
     WidgetTester tester, {
+    CaptureBackgroundScheduler? scheduler,
     required bool originalExists,
     bool settle = true,
     bool includeInitialCapture = false,
@@ -144,6 +150,7 @@ void main() {
     await tester.pumpWidget(
       buildDetailApp(
         mediaService: media,
+        scheduler: scheduler,
         initialCapture: includeInitialCapture ? readyCapture : null,
         locale: locale,
       ),
@@ -166,6 +173,34 @@ void main() {
     await tester.tap(tab);
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'retry is single flight and a registration failure is recoverable',
+    (tester) async {
+      final scheduler = _RetryScheduler();
+      await pumpReadyDetail(
+        tester,
+        originalExists: true,
+        status: CaptureStatus.failed,
+        scheduler: scheduler,
+      );
+      final retry = find.byKey(const Key('capture-retry-processing'));
+      await tester.ensureVisible(retry);
+      await tester.pumpAndSettle();
+      await tester.tap(retry);
+      await tester.tap(retry);
+      await tester.pump();
+      expect(scheduler.calls, 1);
+      expect(tester.widget<FilledButton>(retry).onPressed, isNull);
+      scheduler.done.completeError(StateError('private data'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('private data'), findsNothing);
+      expect(find.textContaining('未能启动重新处理'), findsOneWidget);
+      expect(tester.widget<FilledButton>(retry).onPressed, isNotNull);
+      await disposeDetail(tester);
+    },
+  );
 
   testWidgets('detail preview respects reduced motion', (tester) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -484,6 +519,26 @@ void main() {
     },
   );
 
+  testWidgets(
+    'switching preview and details retains both live database subscriptions',
+    (tester) async {
+      await pumpReadyDetail(tester, originalExists: true);
+      Stream<T>? stream<T>() =>
+          tester.widget<StreamBuilder<T>>(find.byType(StreamBuilder<T>)).stream;
+      final project = stream<Project?>();
+      final capture = stream<CaptureRecord?>();
+      await tester.tap(find.byKey(const Key('show-original')));
+      await tester.pumpAndSettle();
+      await showFileInfo(tester);
+      expect(identical(stream<Project?>(), project), isTrue);
+      expect(identical(stream<CaptureRecord?>(), capture), isTrue);
+      await database.markOriginalDeleted('capture-1');
+      await tester.pumpAndSettle();
+      expect(find.text('原图已清理'), findsOneWidget);
+      await disposeDetail(tester);
+    },
+  );
+
   testWidgets('original preview keeps the record photo Hero tag', (
     tester,
   ) async {
@@ -520,6 +575,29 @@ void main() {
     expect(find.byKey(const Key('show-original')), findsNothing);
     expect(find.byIcon(Icons.edit_outlined), findsNothing);
     expect(await database.captureById('capture-1'), isNotNull);
+    await disposeDetail(tester);
+  });
+
+  testWidgets('a displaced undo cannot delete the original', (tester) async {
+    await pumpReadyDetail(tester, originalExists: true);
+    await tester.tap(find.byKey(const Key('capture-detail-actions')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('delete-original')));
+    await tester.pumpAndSettle();
+    expect(find.text('撤销'), findsOneWidget);
+    showAppToast(
+      tester.element(find.byType(CaptureDetailScreen)),
+      'new',
+      replace: true,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('撤销'), findsNothing);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(
+      (await database.captureById('capture-1'))?.originalDeletedAt,
+      isNull,
+    );
     await disposeDetail(tester);
   });
 
@@ -1260,6 +1338,23 @@ class _ErrorCaptureWatchDatabase extends _DetailDatabase {
   Stream<CaptureRecord?> watchCaptureById(String captureId) {
     return Stream<CaptureRecord?>.error(StateError('lookup failed'));
   }
+}
+
+class _RetryScheduler implements CaptureBackgroundScheduler {
+  final done = Completer<void>();
+  int calls = 0;
+  @override
+  Future<void> retry(String id) {
+    calls++;
+    return done.future;
+  }
+
+  @override
+  Future<void> initialize() async {}
+  @override
+  Future<void> enqueue(String id) async {}
+  @override
+  Future<void> reconcilePending() async {}
 }
 
 class _DetailDatabase extends AppDatabase {

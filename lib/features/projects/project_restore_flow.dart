@@ -67,21 +67,6 @@ Future<void> runProjectRestoreFlow(
   ProjectRestoreFlowLifetime? lifetime,
 }) async {
   final strings = AppStrings.of(context);
-  final shouldChoose = await showAppDialog<bool>(
-    context: context,
-    title: Text(strings.restoreProjects),
-    content: Text(strings.restoreExplanation),
-    actions: [
-      AppDialogAction(label: strings.cancel, result: false),
-      AppDialogAction(
-        key: const Key('choose-restore-zip'),
-        label: strings.chooseRestoreZip,
-        result: true,
-        isDefault: true,
-      ),
-    ],
-  );
-  if (shouldChoose != true || !context.mounted) return;
 
   late final ProjectRestoreFlowDependencies deps;
   if (dependencies != null) {

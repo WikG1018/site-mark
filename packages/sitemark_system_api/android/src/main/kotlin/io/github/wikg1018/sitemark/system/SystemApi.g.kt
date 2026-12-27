@@ -815,6 +815,7 @@ interface GalleryImportApi {
 interface AppUpdateApi {
   fun openInstaller(apkPath: String, expectedSha256: String, expectedVersion: String, callback: (Result<ApkInstallOutcome>) -> Unit)
   fun openInstallPermissionSettings()
+  fun canInstallUpdates(): Boolean
 
   companion object {
     /** The codec used by AppUpdateApi. */
@@ -854,6 +855,21 @@ interface AppUpdateApi {
             val wrapped: List<Any?> = try {
               api.openInstallPermissionSettings()
               listOf(null)
+            } catch (exception: Throwable) {
+              SystemApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sitemark_system_api.AppUpdateApi.canInstallUpdates$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.canInstallUpdates())
             } catch (exception: Throwable) {
               SystemApiPigeonUtils.wrapError(exception)
             }

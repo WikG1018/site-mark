@@ -67,8 +67,10 @@ void main() {
     'install permission is explained without opening settings automatically',
     (tester) async {
       var settingsOpened = 0;
+      var allowed = false;
       final c =
           AppUpdateController(
+              canInstallUpdates: () async => allowed,
               openPermissionSettings: () async {
                 settingsOpened++;
               },
@@ -79,12 +81,22 @@ void main() {
       addTearDown(c.dispose);
       await pump(tester, c);
       expect(find.textContaining('Android 要求'), findsOneWidget);
+      expect(find.byKey(const Key('download-update')), findsNothing);
+      expect(find.widgetWithText(FilledButton, '去系统设置'), findsOneWidget);
       expect(settingsOpened, 0);
       final allow = find.byKey(const Key('allow-update-installation'));
       await tester.ensureVisible(allow);
       await tester.tap(allow);
       await tester.pump();
       expect(settingsOpened, 1);
+      await c.refreshInstallPermission();
+      expect(c.phase, AppUpdatePhase.permissionRequired);
+      allowed = true;
+      await c.refreshInstallPermission();
+      await tester.pump();
+      expect(c.phase, AppUpdatePhase.ready);
+      expect(allow, findsNothing);
+      expect(find.text('安装更新'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:sitemark/design_tokens.dart';
 import 'package:sitemark/motion.dart';
 
 /// One structured action of an [showAppDialog] alert.
@@ -113,7 +114,22 @@ Widget buildAdaptiveAlertDialog<T>({
       ],
     );
   }
+  final theme = Theme.of(dialogContext);
   return AlertDialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(AppRadius.lg),
+    ),
+    backgroundColor: theme.colorScheme.surfaceContainerLowest,
+    titleTextStyle: theme.textTheme.titleLarge?.copyWith(
+      fontWeight: FontWeight.w600,
+    ),
+    contentTextStyle: theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+      height: 1.5,
+    ),
+    actionsOverflowButtonSpacing: 4,
+    scrollable: content is Text,
     title: title,
     content: content,
     actions: [
@@ -123,6 +139,7 @@ Widget buildAdaptiveAlertDialog<T>({
             key: action.key,
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: theme.colorScheme.onError,
             ),
             onPressed: resolveTap(action),
             child: action.child ?? Text(action.label),

@@ -748,6 +748,7 @@ class GalleryImportApiSetup {
 protocol AppUpdateApi {
   func openInstaller(apkPath: String, expectedSha256: String, expectedVersion: String, completion: @escaping (Result<ApkInstallOutcome, Error>) -> Void)
   func openInstallPermissionSettings() throws
+  func canInstallUpdates() throws -> Bool
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -787,6 +788,19 @@ class AppUpdateApiSetup {
       }
     } else {
       openInstallPermissionSettingsChannel.setMessageHandler(nil)
+    }
+    let canInstallUpdatesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.sitemark_system_api.AppUpdateApi.canInstallUpdates\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      canInstallUpdatesChannel.setMessageHandler { _, reply in
+        do {
+          let result = try api.canInstallUpdates()
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      canInstallUpdatesChannel.setMessageHandler(nil)
     }
   }
 }

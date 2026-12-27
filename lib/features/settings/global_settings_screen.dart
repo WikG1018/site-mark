@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:sitemark/platform/app_update_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sitemark/app.dart';
 import 'package:sitemark/domain/app_storage_usage.dart';
@@ -13,6 +16,11 @@ import 'package:sitemark/shared/ui/adaptive_page_scaffold.dart';
 import 'package:sitemark/workflow/location_permission_service.dart';
 import 'package:sitemark_system_api/sitemark_system_api.dart';
 
+final _locationAccess = FutureProvider.autoDispose<bool>(
+  (ref) async => (await ref.watch(locationPermissionServiceProvider).load())
+      .locationEnabled,
+);
+
 class GlobalSettingsScreen extends ConsumerStatefulWidget {
   const GlobalSettingsScreen({super.key});
 
@@ -23,6 +31,27 @@ class GlobalSettingsScreen extends ConsumerStatefulWidget {
 
 class _GlobalSettingsScreenState extends ConsumerState<GlobalSettingsScreen> {
   bool _requestingLocation = false;
+  late final AppLifecycleListener _lifecycle;
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        ref.invalidate(_locationAccess);
+        if (defaultTargetPlatform == TargetPlatform.android) {
+          unawaited(
+            ref.read(appUpdateControllerProvider).refreshInstallPermission(),
+          );
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   Future<void> _onLocationChanged(bool value) async {
     if (_requestingLocation) return;
@@ -67,6 +96,7 @@ class _GlobalSettingsScreenState extends ConsumerState<GlobalSettingsScreen> {
       }
     } finally {
       if (mounted) {
+        ref.invalidate(_locationAccess);
         setState(() => _requestingLocation = false);
       }
     }
@@ -110,6 +140,12 @@ class _GlobalSettingsScreenState extends ConsumerState<GlobalSettingsScreen> {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final settings = _settledValue(ref.watch(appSettingsProvider));
+    final nas = ref.watch(nasEnabledProvider).asData?.value;
+    final access =
+        settings?.locationCaptureEnabled == true &&
+            TickerMode.valuesOf(context).enabled
+        ? ref.watch(_locationAccess).asData?.value
+        : null;
     final storageUsage = _settledValue(ref.watch(storageUsageProvider));
     final languageSummary = settings == null
         ? null
@@ -149,7 +185,9 @@ class _GlobalSettingsScreenState extends ConsumerState<GlobalSettingsScreen> {
                   key: const Key('settings-entry-location'),
                   icon: Icons.location_on_outlined,
                   title: strings.locationLabel,
-                  subtitle: strings.locationCaptureSubtitle,
+                  subtitle: access == false
+                      ? strings.locationPending
+                      : strings.locationCaptureSubtitle,
                   value: settings?.locationCaptureEnabled ?? false,
                   enabled: settings != null && !_requestingLocation,
                   onChanged: settings == null ? null : _onLocationChanged,
@@ -191,15 +229,17 @@ class _GlobalSettingsScreenState extends ConsumerState<GlobalSettingsScreen> {
                   icon: Icons.storage_outlined,
                   title: strings.storageMenuLabel,
                   subtitle: storageSummary,
-                  reserveSubtitleSpace: true,
                   route: '/settings/storage',
                 ),
                 SettingsEntry(
                   key: const Key('settings-entry-nas-sync'),
                   icon: Icons.dns_outlined,
                   title: strings.nasSync,
-                  subtitle: strings.nasSyncSubtitle,
-                  reserveSubtitleSpace: true,
+                  subtitle: nas == null
+                      ? null
+                      : nas
+                      ? strings.enabledLabel
+                      : strings.disabledLabel,
                   route: '/settings/nas-sync',
                 ),
                 SettingsEntry(
@@ -225,20 +265,54 @@ class _GlobalSettingsScreenState extends ConsumerState<GlobalSettingsScreen> {
                   icon: Icons.language,
                   title: strings.language,
                   subtitle: languageSummary,
-                  reserveSubtitleSpace: true,
                   route: '/settings/language',
                 ),
-                SettingsEntry(
-                  key: const Key('settings-entry-about'),
-                  icon: Icons.info_outline,
-                  title: strings.about,
-                  route: '/settings/about',
-                ),
+                const _AboutEntry(),
               ],
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _AboutEntry extends ConsumerWidget {
+  const _AboutEntry();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = AppStrings.of(context);
+    Widget entry(String? value) => SettingsEntry(
+      key: const Key('settings-entry-about'),
+      icon: Icons.info_outline,
+      title: strings.about,
+      route: '/settings/about',
+      subtitle: value,
+      highlight: value != null,
+    );
+    if (defaultTargetPlatform != TargetPlatform.android) return entry(null);
+    final automatic = ref.watch(automaticUpdateControllerProvider);
+    final update = ref.watch(appUpdateControllerProvider);
+    return ListenableBuilder(
+      listenable: Listenable.merge([automatic, update]),
+      builder: (context, _) {
+        final outcome = update.lastCheck ?? automatic.outcome;
+        return entry(switch (update.phase) {
+          AppUpdatePhase.downloading => strings.updateProgressLabel(
+            ((update.progress ?? 0) * 100).floor(),
+          ),
+          AppUpdatePhase.verifying => strings.updateVerifying,
+          AppUpdatePhase.ready => strings.updateDownloaded,
+          AppUpdatePhase.installing => strings.updateInstalling,
+          AppUpdatePhase.permissionRequired => strings.updateNeedsAccess,
+          AppUpdatePhase.failed => strings.updateRetryLabel,
+          _ =>
+            outcome?.hasUpdate == true ||
+                    update.phase == AppUpdatePhase.cancelled
+                ? strings.updateAvailableLabel
+                : null,
+        });
+      },
     );
   }
 }

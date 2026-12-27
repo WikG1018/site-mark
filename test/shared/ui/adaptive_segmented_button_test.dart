@@ -103,18 +103,9 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           if (platform == TargetPlatform.android) {
-            final control = tester.widget<SegmentedButton<String>>(
-              find.byType(SegmentedButton<String>),
-            );
-            expect(control.direction, Axis.vertical);
-            expect(
-              control.style?.shape?.resolve({}),
-              isA<RoundedRectangleBorder>(),
-            );
-            expect(
-              tester.getSize(find.byType(SegmentedButton<String>)).width,
-              248,
-            );
+            expect(find.byType(ListTile), findsNWidgets(3));
+            expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+            expect(tester.getSize(find.byType(ListTile).first).width, 248);
           }
           for (final label in ['Automatic', 'Official only', 'Mirror first']) {
             final rect = tester.getRect(find.text(label));
