@@ -202,14 +202,13 @@ class _CapturePagedListState extends State<CapturePagedList> {
       oldWidget.controller.removeListener(_onPagerChanged);
       widget.controller.addListener(_onPagerChanged);
       _visibleQuery = widget.controller.state.query;
-      _watchedIds = const [];
+      _enteredRowIds.clear();
       _lastReportedGroup = null;
       _rowKeys.clear();
       _rowGroups.clear();
-      _syncWatchedRows();
+      _syncWatchedRows(force: true);
     } else if (oldWidget.source != widget.source) {
-      _watchedIds = const [];
-      _syncWatchedRows();
+      _syncWatchedRows(force: true);
     }
     if (oldWidget.groupKey != widget.groupKey ||
         oldWidget.onVisibleGroupChanged != widget.onVisibleGroupChanged) {
@@ -223,6 +222,7 @@ class _CapturePagedListState extends State<CapturePagedList> {
     final query = widget.controller.state.query;
     if (!identical(query, _visibleQuery)) {
       _visibleQuery = query;
+      _enteredRowIds.clear();
       _lastReportedGroup = null;
       widget.controller.setAtTop(true);
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -312,11 +312,11 @@ class _CapturePagedListState extends State<CapturePagedList> {
     return true;
   }
 
-  void _syncWatchedRows() {
+  void _syncWatchedRows({bool force = false}) {
     final ids = widget.controller.state.rows
         .map((row) => row.capture.id)
         .toList(growable: false);
-    if (_sameIds(ids)) return;
+    if (!force && _sameIds(ids)) return;
     _watchedIds = ids;
     final generation = ++_watchGeneration;
     final previous = _watchedRowsSubscription;
@@ -401,9 +401,14 @@ class _CapturePagedListState extends State<CapturePagedList> {
       return;
     }
     _loadMoreScheduled = true;
+    final controller = widget.controller;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadMoreScheduled = false;
-      if (mounted) unawaited(widget.controller.loadMore());
+      if (mounted &&
+          widget.controller == controller &&
+          identical(controller.state.query, state.query)) {
+        unawaited(controller.loadMore());
+      }
     });
   }
 
@@ -415,7 +420,9 @@ class _CapturePagedListState extends State<CapturePagedList> {
   }
 
   Future<void> _acceptNewer() async {
-    widget.controller.setAtTop(true);
+    final controller = widget.controller;
+    final query = controller.state.query;
+    controller.setAtTop(true);
     if (nestedScrollViewStateOf(context) != null) {
       _jumpToTop();
     } else if (_scrollController.hasClients) {
@@ -430,7 +437,11 @@ class _CapturePagedListState extends State<CapturePagedList> {
         );
       }
     }
-    await widget.controller.acceptNewer();
+    if (mounted &&
+        widget.controller == controller &&
+        identical(controller.state.query, query)) {
+      await controller.acceptNewer();
+    }
   }
 
   @override
@@ -500,7 +511,7 @@ class _CapturePagedListState extends State<CapturePagedList> {
                     ),
                   )
                 else if (showContent)
-                  ..._buildContentSlivers(context, state),
+                  _buildContentSliver(state),
                 if (showContent && state.loadingMore)
                   const SliverToBoxAdapter(
                     child: Padding(
@@ -550,54 +561,23 @@ class _CapturePagedListState extends State<CapturePagedList> {
     );
   }
 
-  List<Widget> _buildContentSlivers(
-    BuildContext context,
-    CapturePagerState state,
-  ) {
+  Widget _buildContentSliver(CapturePagerState state) {
+    // Flutter lays out at least the first child of every sliver delegate.
+    // A delegate per day could hit the page threshold before the first scroll.
     final groupKey = widget.groupKey;
-    if (groupKey == null) {
-      return [
-        SliverPadding(
-          padding: widget.padding,
-          sliver: SliverList.separated(
-            itemCount: state.rows.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (context, index) => _buildRow(context, state, index),
-          ),
-        ),
-      ];
-    }
-
-    final groups = <_CaptureRowGroup>[];
-    for (var index = 0; index < state.rows.length; index++) {
-      final key = groupKey(state.rows[index]);
-      if (groups.isEmpty || groups.last.key != key) {
-        groups.add(_CaptureRowGroup(key: key, startIndex: index, length: 1));
-      } else {
-        groups.last.length++;
-      }
-    }
-    final padding = widget.padding.resolve(Directionality.of(context));
-    return [
-      for (var groupIndex = 0; groupIndex < groups.length; groupIndex++)
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            padding.left,
-            groupIndex == 0 ? padding.top : 0,
-            padding.right,
-            groupIndex == groups.length - 1 ? padding.bottom : 12,
-          ),
-          sliver: SliverList.separated(
-            itemCount: groups[groupIndex].length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (context, localIndex) => _buildRow(
-              context,
-              state,
-              groups[groupIndex].startIndex + localIndex,
-            ),
-          ),
-        ),
-    ];
+    return SliverPadding(
+      padding: widget.padding,
+      sliver: SliverList.separated(
+        itemCount: state.rows.length,
+        separatorBuilder: (_, index) {
+          final newGroup =
+              groupKey != null &&
+              groupKey(state.rows[index]) != groupKey(state.rows[index + 1]);
+          return SizedBox(height: newGroup ? 12 : 10);
+        },
+        itemBuilder: (context, index) => _buildRow(context, state, index),
+      ),
+    );
   }
 
   Widget _buildRow(BuildContext context, CapturePagerState state, int index) {
@@ -673,18 +653,6 @@ class _CapturePagedListState extends State<CapturePagedList> {
       ),
     );
   }
-}
-
-final class _CaptureRowGroup {
-  _CaptureRowGroup({
-    required this.key,
-    required this.startIndex,
-    required this.length,
-  });
-
-  final String key;
-  final int startIndex;
-  int length;
 }
 
 class _CaptureCardSkeleton extends StatelessWidget {

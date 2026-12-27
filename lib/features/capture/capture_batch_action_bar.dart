@@ -51,22 +51,16 @@ class _CaptureBatchActionBarState extends State<CaptureBatchActionBar> {
   int _completed = 0;
   int _total = 0;
 
-  /// Pending clear-originals execution. Set while the 5-second undo window is
-  /// open; cancelled by the toast undo action or by [dispose].
-  Timer? _clearOriginalsTimer;
+  AppToastHandle? _clearOriginalsNotice;
 
   @override
   void dispose() {
-    if (_clearOriginalsTimer != null) {
-      // Exiting selection cancels the pending run; withdraw the toast too
-      // so it doesn't keep implying a cleanup that will never happen.
-      hideAppToast();
-    }
-    _clearOriginalsTimer?.cancel();
+    _clearOriginalsNotice?.dismiss();
     super.dispose();
   }
 
-  List<String> get _selectedIds => widget.controller.selectedIds.toList();
+  List<String> get _selectedIds =>
+      List.unmodifiable(widget.controller.selectedIds);
 
   Future<void> _runSnapshotWithProgress(
     String resultTitle,
@@ -74,8 +68,8 @@ class _CaptureBatchActionBarState extends State<CaptureBatchActionBar> {
     Future<CaptureActionResult> Function(List<String> ids) op, {
     required AppStrings strings,
   }) async {
-    final snapshot = List<String>.unmodifiable(ids);
-    if (snapshot.isEmpty) return;
+    final snapshot = ids;
+    if (snapshot.isEmpty || _busy) return;
     if (mounted) {
       setState(() {
         _busy = true;
@@ -87,20 +81,20 @@ class _CaptureBatchActionBarState extends State<CaptureBatchActionBar> {
     var succeeded = 0;
     var skipped = 0;
     var failed = 0;
+    var processed = 0;
     try {
-      for (var i = 0; i < snapshot.length; i++) {
-        final result = await op([snapshot[i]]);
+      for (final id in snapshot) {
+        final result = await op([id]);
         succeeded += result.succeededIds.length;
         skipped += result.skippedIds.length;
         failed += result.failures.length;
-        if (mounted) setState(() => _completed = i + 1);
+        processed++;
+        if (mounted) setState(() => _completed = processed);
       }
-    } catch (error) {
-      failed += snapshot.length;
-      if (mounted) {
-        _showResult(strings, resultTitle, succeeded, skipped, failed);
-      }
-      return;
+    } catch (_) {
+      // A thrown operation stops the batch. Completed rows already have
+      // their own success, skip or failure outcome.
+      failed += snapshot.length - processed;
     } finally {
       if (mounted) {
         setState(() {
@@ -154,6 +148,7 @@ class _CaptureBatchActionBarState extends State<CaptureBatchActionBar> {
   }
 
   Future<void> _export() async {
+    if (_busy) return;
     final ids = _selectedIds;
     final controller = widget.controller;
     if (ids.isEmpty || !controller.allSelectedReady) return;
@@ -192,6 +187,7 @@ class _CaptureBatchActionBarState extends State<CaptureBatchActionBar> {
   }
 
   Future<void> _republish() async {
+    if (_busy) return;
     final controller = widget.controller;
     if (!controller.allSelectedReady) return;
     final ids = _selectedIds;
@@ -209,24 +205,24 @@ class _CaptureBatchActionBarState extends State<CaptureBatchActionBar> {
   /// asking for confirmation up front. The toast action cancels the pending
   /// timer; only expiry executes the deletion.
   void _clearOriginals() {
+    if (_busy || _clearOriginalsNotice?.isActive == true) return;
     final ids = _selectedIds;
-    if (ids.isEmpty || _busy || _clearOriginalsTimer != null) return;
+    if (ids.isEmpty) return;
     final strings = AppStrings.of(context);
-    _clearOriginalsTimer = Timer(const Duration(seconds: 5), () {
-      _clearOriginalsTimer = null;
-      _executeClearOriginals(ids);
-    });
-    showAppToast(
+    final controller = widget.controller;
+    _clearOriginalsNotice = showAppToast(
       context,
       strings.clearOriginalsScheduled(ids.length),
       duration: const Duration(seconds: 5),
-      action: AppToastAction(
-        label: strings.undo,
-        onPressed: () {
-          _clearOriginalsTimer?.cancel();
-          _clearOriginalsTimer = null;
-        },
-      ),
+      action: AppToastAction(label: strings.undo),
+      onTimeout: () {
+        if (mounted &&
+            !_busy &&
+            controller == widget.controller &&
+            controller.editing) {
+          unawaited(_executeClearOriginals(ids));
+        }
+      },
     );
   }
 
@@ -252,7 +248,7 @@ class _CaptureBatchActionBarState extends State<CaptureBatchActionBar> {
     final mediaService = widget.mediaService;
     final strings = AppStrings.of(context);
     final confirmed = await _confirm(
-      strings.deleteAll,
+      strings.deletePhotoTitle(ids.length),
       strings.confirmDeleteAll(ids.length),
       cancelLabel: strings.cancel,
       deleteLabel: strings.deleteAction,
@@ -273,7 +269,7 @@ class _CaptureBatchActionBarState extends State<CaptureBatchActionBar> {
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
-        final ids = _selectedIds;
+        final ids = widget.controller.selectedIds;
         final empty = ids.isEmpty;
         final ready = widget.controller.allSelectedReady;
         final selectedLabel = strings.selectedCount(ids.length);

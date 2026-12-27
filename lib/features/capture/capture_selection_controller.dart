@@ -15,7 +15,15 @@ class CaptureSelectionController extends ChangeNotifier {
 
   bool get editing => _editing;
 
-  Set<String> get selectedIds => Set<String>.unmodifiable(_selectedIds);
+  // Async selection checks and batch operations need an immutable snapshot,
+  // not a live view. Do not copy the whole set for every visible checkbox.
+  Set<String>? _snapshot;
+  Set<String> get selectedIds => _snapshot ??= Set.unmodifiable(_selectedIds);
+
+  void _selectionChanged() {
+    _snapshot = null;
+    notifyListeners();
+  }
 
   /// Whether the latest complete qualification found every selected capture
   /// eligible and ready. Individual selection changes invalidate this value
@@ -26,7 +34,7 @@ class CaptureSelectionController extends ChangeNotifier {
   /// not clear the existing selection.
   void enter() {
     _editing = true;
-    notifyListeners();
+    _selectionChanged();
   }
 
   /// Enters selection mode (if not already editing) and selects [id] in one
@@ -36,7 +44,7 @@ class CaptureSelectionController extends ChangeNotifier {
     _editing = true;
     _selectedIds.add(id);
     _allSelectedReady = false;
-    notifyListeners();
+    _selectionChanged();
   }
 
   /// Exits selection mode and drops all selected IDs.
@@ -44,7 +52,7 @@ class CaptureSelectionController extends ChangeNotifier {
     _editing = false;
     _selectedIds.clear();
     _allSelectedReady = false;
-    notifyListeners();
+    _selectionChanged();
   }
 
   /// Adds [id] to the selection if absent, otherwise removes it.
@@ -53,7 +61,7 @@ class CaptureSelectionController extends ChangeNotifier {
       _selectedIds.remove(id);
     }
     _allSelectedReady = false;
-    notifyListeners();
+    _selectionChanged();
   }
 
   /// Replaces the selection with [ids]. Intended for "select all" on the
@@ -69,7 +77,7 @@ class CaptureSelectionController extends ChangeNotifier {
       ..clear()
       ..addAll(ids);
     _allSelectedReady = _selectedIds.isNotEmpty && allReady;
-    notifyListeners();
+    _selectionChanged();
   }
 
   /// Whether every currently eligible row is selected. An empty eligible set
@@ -109,6 +117,6 @@ class CaptureSelectionController extends ChangeNotifier {
   void clearForFilterChange() {
     _selectedIds.clear();
     _allSelectedReady = false;
-    notifyListeners();
+    _selectionChanged();
   }
 }

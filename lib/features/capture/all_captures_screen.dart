@@ -47,7 +47,8 @@ class _AllCapturesScreenState extends ConsumerState<AllCapturesScreen> {
   int _selectionGeneration = 0;
   bool _selectAllLoading = false;
   bool _allQuerySelected = false;
-  String? _visibleDateKey;
+  final _visibleDateKey = ValueNotifier<String?>(null);
+  bool _hasRows = false;
   final CaptureSelectionController _selectionController =
       CaptureSelectionController();
   late final Stream<List<Project>> _projectsStream;
@@ -72,7 +73,10 @@ class _AllCapturesScreenState extends ConsumerState<AllCapturesScreen> {
   }
 
   void _onPagerChanged() {
-    if (mounted) setState(() {});
+    // Only the edit button depends on page contents. CapturePagedList owns
+    // row updates, loading and pagination independently of the page chrome.
+    final hasRows = _pagerController.state.rows.isNotEmpty;
+    if (mounted && _hasRows != hasRows) setState(() => _hasRows = hasRows);
   }
 
   void _onSelectionChanged() {
@@ -93,6 +97,7 @@ class _AllCapturesScreenState extends ConsumerState<AllCapturesScreen> {
     _selectionGeneration++;
     _pagerController.removeListener(_onPagerChanged);
     _pagerController.dispose();
+    _visibleDateKey.dispose();
     _selectionController.removeListener(_onSelectionChanged);
     _selectionController.dispose();
     _rootChromeController.setActive(false);
@@ -134,7 +139,7 @@ class _AllCapturesScreenState extends ConsumerState<AllCapturesScreen> {
   void _startQuery() {
     final query = _query;
     _dateOptions = const CaptureDateOptions();
-    _visibleDateKey = null;
+    _visibleDateKey.value = null;
     unawaited(_pagerController.setQuery(query));
     unawaited(_loadDateOptions(query));
   }
@@ -319,7 +324,7 @@ class _AllCapturesScreenState extends ConsumerState<AllCapturesScreen> {
                                   : Icons.select_all_outlined,
                             ),
                     ),
-                  if (!_searching || editing)
+                  if (editing || (!_searching && _hasRows))
                     IconButton(
                       key: const Key('edit-captures'),
                       onPressed: () {
@@ -349,7 +354,11 @@ class _AllCapturesScreenState extends ConsumerState<AllCapturesScreen> {
                         preferredSize: const Size.fromHeight(
                           scrollChromeFilterBarHeight,
                         ),
-                        child: _filterBar(context, strings, projects),
+                        child: ValueListenableBuilder<String?>(
+                          valueListenable: _visibleDateKey,
+                          builder: (context, date, _) =>
+                              _filterBar(context, strings, projects, date),
+                        ),
                       ),
                 iosBodyPadding: EdgeInsets.zero,
                 body: Builder(
@@ -437,8 +446,9 @@ class _AllCapturesScreenState extends ConsumerState<AllCapturesScreen> {
     BuildContext context,
     AppStrings strings,
     List<Project> projects,
+    String? visibleDate,
   ) {
-    final dateKey = _exactFilteredDateKey ?? _visibleDateKey;
+    final dateKey = _exactFilteredDateKey ?? visibleDate;
     final dateStyle = Theme.of(context).textTheme.labelLarge?.copyWith(
       color: Theme.of(context).colorScheme.onSurfaceVariant,
       fontWeight: FontWeight.w600,
@@ -587,7 +597,6 @@ class _AllCapturesScreenState extends ConsumerState<AllCapturesScreen> {
   }
 
   void _onVisibleDateChanged(String? value) {
-    if (!mounted || _visibleDateKey == value) return;
-    setState(() => _visibleDateKey = value);
+    if (mounted) _visibleDateKey.value = value;
   }
 }

@@ -93,7 +93,11 @@ final class PersistentCaptureBackgroundScheduler
 
   Future<void> _initializeClient() async {
     try {
-      await _client.initialize(captureCallbackDispatcher);
+      // Assign _initialization before handling even a synchronous plugin
+      // failure, otherwise ??= stores the already-failed future permanently.
+      await Future<void>.sync(
+        () => _client.initialize(captureCallbackDispatcher),
+      );
     } catch (_) {
       // A transient platform-channel failure must remain retryable.
       _initialization = null;
@@ -129,9 +133,29 @@ final class PersistentCaptureBackgroundScheduler
   @override
   Future<void> reconcilePending() async {
     final pending = await _database.capturesAwaitingProcessing();
-    for (final record in pending) {
-      await enqueue(record.id);
+    if (pending.isEmpty) return;
+    // A missing scheduler affects the whole queue, not each row separately.
+    await initialize();
+    await reconcileCaptureRows(pending, enqueue);
+  }
+}
+
+/// Catch up in order, isolating record-specific failures. Leave failed rows
+/// durable for the next recovery and report the first failure to the caller.
+Future<void> reconcileCaptureRows(
+  Iterable<CaptureRecord> rows,
+  Future<void> Function(String id) process,
+) async {
+  (Object, StackTrace)? firstFailure;
+  for (final row in rows) {
+    try {
+      await process(row.id);
+    } catch (error, stack) {
+      firstFailure ??= (error, stack);
     }
+  }
+  if (firstFailure != null) {
+    Error.throwWithStackTrace(firstFailure.$1, firstFailure.$2);
   }
 }
 
@@ -308,16 +332,21 @@ Future<void> reconcilePendingCapturesForBackground({
   required AppDatabase database,
   required BackgroundWorkClient client,
 }) async {
-  final pending = await database.capturesAwaitingProcessing();
-  for (final record in pending) {
-    await client.appendCapture(
-      queueName: captureProcessingQueue,
-      taskName: captureProcessingTask,
-      captureId: record.id,
-      tag: 'capture:${record.id}',
+  try {
+    final pending = await database.capturesAwaitingProcessing();
+    await reconcileCaptureRows(
+      pending,
+      (id) => client.appendCapture(
+        queueName: captureProcessingQueue,
+        taskName: captureProcessingTask,
+        captureId: id,
+        tag: 'capture:$id',
+      ),
     );
+  } finally {
+    // This wake-up has already consumed the previous iOS request.
+    await client.scheduleBackgroundReconcile();
   }
-  await client.scheduleBackgroundReconcile();
 }
 
 /// WorkManager entry point invoked from a background isolate.

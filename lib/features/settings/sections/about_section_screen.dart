@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sitemark/app.dart';
+import 'package:sitemark/design_tokens.dart';
 import 'package:sitemark/domain/app_links.dart';
 import 'package:sitemark/domain/release_check.dart';
 import 'package:sitemark/features/settings/settings_section_scaffold.dart';
+import 'package:sitemark/features/settings/settings_group.dart';
 import 'package:sitemark/features/settings/sections/app_update_panel.dart';
 import 'package:sitemark/platform/app_update_controller.dart';
 import 'package:sitemark/l10n/app_strings.dart';
@@ -16,7 +18,7 @@ import 'package:sitemark/shared/ui/adaptive_toast.dart';
 
 /// Fallback version/build used when [PackageInfo.fromPlatform] fails (e.g. in
 /// unit tests where no platform plugin is available).
-const _fallbackPackageInfo = (version: '1.0.35', buildNumber: '50');
+const _fallbackPackageInfo = (version: '1.0.36', buildNumber: '51');
 
 class AboutSectionScreen extends ConsumerStatefulWidget {
   const AboutSectionScreen({super.key});
@@ -37,6 +39,12 @@ class _AboutSectionScreenState extends ConsumerState<AboutSectionScreen> {
   bool _modeLoaded = false;
   bool _modeSaving = false;
   bool _useAutomaticOutcome = true;
+  AppLifecycleListener? _lifecycle;
+  @override
+  void dispose() {
+    _lifecycle?.dispose();
+    super.dispose();
+  }
 
   ReleaseCheckOutcome? get _effectiveOutcome =>
       _outcome ??
@@ -45,7 +53,8 @@ class _AboutSectionScreenState extends ConsumerState<AboutSectionScreen> {
               _metadataAvailable &&
               _modeLoaded &&
               defaultTargetPlatform == TargetPlatform.android
-          ? ref.read(automaticUpdateControllerProvider).outcome
+          ? (ref.read(appUpdateControllerProvider).lastCheck ??
+                ref.read(automaticUpdateControllerProvider).outcome)
           : null);
 
   @override
@@ -54,6 +63,11 @@ class _AboutSectionScreenState extends ConsumerState<AboutSectionScreen> {
     _loadPackageInfo();
     _loadMode();
     if (defaultTargetPlatform == TargetPlatform.android) {
+      final controller = ref.read(appUpdateControllerProvider);
+      _lifecycle = AppLifecycleListener(
+        onResume: controller.refreshInstallPermission,
+      );
+      unawaited(controller.refreshInstallPermission());
       unawaited(ref.read(automaticUpdateControllerProvider).load());
     }
   }
@@ -108,6 +122,7 @@ class _AboutSectionScreenState extends ConsumerState<AboutSectionScreen> {
     });
     try {
       await ref.read(releaseCheckModeStoreProvider).write(mode);
+      if (mounted) ref.read(appUpdateControllerProvider).rememberCheck(null);
     } catch (_) {
       // 写失败不发请求。下次打开读失败会回到自动。
     } finally {
@@ -146,6 +161,11 @@ class _AboutSectionScreenState extends ConsumerState<AboutSectionScreen> {
         _checking = false;
         _outcome = outcome;
       });
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        ref
+            .read(appUpdateControllerProvider)
+            .rememberCheck(outcome.hasUpdate ? outcome : null);
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -223,199 +243,292 @@ class _AboutSectionScreenState extends ConsumerState<AboutSectionScreen> {
         ? ref.watch(automaticUpdateControllerProvider)
         : null;
     return ListenableBuilder(
-      listenable: Listenable.merge([update, ?automatic]),
+      listenable: Listenable.merge([update.phaseChanges, ?automatic]),
       builder: (context, _) {
         final status = _statusText(strings);
         final outcome = _effectiveOutcome;
+        final available = outcome?.downloadForBuild(_buildNumber);
+        final panel = android && (available != null || update.download != null);
+        final theme = Theme.of(context);
+        final sourceTitle = switch (_mode) {
+          ReleaseCheckMode.auto => strings.releaseCheckAutomatic,
+          ReleaseCheckMode.official => strings.releaseCheckOfficialOnly,
+          ReleaseCheckMode.mirror => strings.releaseCheckMirrorFirst,
+        };
+        final sourcePicker = AdaptiveSegmentedButton<ReleaseCheckMode>(
+          key: const Key('release-check-mode'),
+          style: segmentTapTargetStyle,
+          segments: [
+            ButtonSegment(
+              value: ReleaseCheckMode.auto,
+              label: Text(strings.releaseCheckAutomatic),
+            ),
+            ButtonSegment(
+              value: ReleaseCheckMode.official,
+              label: Text(strings.releaseCheckOfficialOnly),
+            ),
+            ButtonSegment(
+              value: ReleaseCheckMode.mirror,
+              label: Text(strings.releaseCheckMirrorFirst),
+            ),
+          ],
+          selected: {_mode},
+          onSelectionChanged: (selection) =>
+              unawaited(_setMode(selection.single)),
+        );
+        final locked = _checking || !_modeLoaded || _modeSaving || update.busy;
         return SettingsSectionScaffold(
           title: strings.about,
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ListTile(
-                leading: const Icon(Icons.info_outline),
-                title: Text(strings.version),
-                trailing: Text('$_version+$_buildNumber'),
-              ),
-              if (automatic != null)
-                SwitchListTile.adaptive(
-                  key: const Key('automatic-update-switch'),
-                  title: Text(strings.automaticUpdateChecks),
-                  subtitle: Text(strings.automaticUpdateChecksHint),
-                  value: automatic.enabled,
-                  onChanged: !automatic.loaded || automatic.saving
-                      ? null
-                      : (value) async {
-                          final saved = await automatic.setEnabled(value);
-                          if (!saved && context.mounted) {
-                            showAppToast(
-                              context,
-                              strings.updatePreferenceSaveFailed,
-                            );
-                          }
-                          if (saved && value) {
-                            unawaited(automatic.checkOnForeground());
-                          }
-                        },
-                ),
-              ListTile(
-                key: const Key('check-for-updates'),
-                leading: Icon(
-                  Icons.system_update_rounded,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-                title: Text(strings.checkForUpdates),
-                subtitle: status == null ? null : Text(status),
-                trailing: _checking
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.refresh),
-                onTap:
-                    _checking ||
-                        _opening ||
-                        !_metadataLoaded ||
-                        !_modeLoaded ||
-                        _modeSaving ||
-                        update.busy
-                    ? null
-                    : () => unawaited(_onCheckTap(context)),
-              ),
-              if (android &&
-                  (outcome?.hasUpdate == true || update.download != null)) ...[
-                AppUpdatePanel(
-                  controller: update,
-                  mode: _mode,
-                  available: outcome?.downloadForBuild(_buildNumber),
-                ),
-                if (outcome?.hasUpdate == true &&
-                    outcome?.downloadForBuild(_buildNumber) == null &&
-                    update.download == null)
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(strings.updatePackageUnavailable),
-                  ),
-              ],
-              if (outcome?.hasUpdate == true)
-                Padding(
-                  padding: const EdgeInsets.only(left: 16),
-                  child: TextButton(
-                    key: const Key('open-release-page'),
-                    onPressed: _opening
-                        ? null
-                        : () => unawaited(_openReleasePage(context)),
-                    child: Text(strings.openReleasePage),
-                  ),
-                ),
-              if (_showIosNote)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    strings.iosPackageNote,
-                    key: const Key('ios-release-note'),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                child: Row(
                   children: [
-                    Text(
-                      strings.updateSource,
-                      style: Theme.of(context).textTheme.labelLarge,
+                    ClipRRect(
+                      borderRadius: const BorderRadius.all(AppRadius.sm),
+                      child: Image.asset(
+                        'assets/branding/sitemark-icon.png',
+                        height: 52,
+                        width: 52,
+                        cacheWidth: 180,
+                        excludeFromSemantics: true,
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    IgnorePointer(
-                      ignoring:
-                          _checking ||
-                          !_modeLoaded ||
-                          _modeSaving ||
-                          update.busy,
-                      child: AdaptiveSegmentedButton<ReleaseCheckMode>(
-                        key: const Key('release-check-mode'),
-                        style: segmentTapTargetStyle,
-                        segments: [
-                          ButtonSegment(
-                            value: ReleaseCheckMode.auto,
-                            label: Text(strings.releaseCheckAutomatic),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            strings.appName,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                          ButtonSegment(
-                            value: ReleaseCheckMode.official,
-                            label: Text(strings.releaseCheckOfficialOnly),
-                          ),
-                          ButtonSegment(
-                            value: ReleaseCheckMode.mirror,
-                            label: Text(strings.releaseCheckMirrorFirst),
+                          const SizedBox(height: 2),
+                          DefaultTextStyle(
+                            style: theme.textTheme.bodyMedium!.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            child: Wrap(
+                              spacing: 6,
+                              children: [
+                                Text(strings.version),
+                                Text('$_version+$_buildNumber'),
+                              ],
+                            ),
                           ),
                         ],
-                        selected: {_mode},
-                        onSelectionChanged: (selection) {
-                          unawaited(_setMode(selection.single));
-                        },
                       ),
                     ),
                   ],
                 ),
               ),
-              ListTile(
-                leading: const Icon(Icons.shield_outlined),
-                title: Text(strings.privacyStatements),
-              ),
-              ExpansionTile(
-                title: Text(strings.privacyDetails),
-                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              SettingsGroup(
+                title: strings.softwareUpdate,
                 children: [
-                  Text(
-                    strings.privacySummary,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  if (android) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      strings.updatePrivacyNotice,
-                      style: Theme.of(context).textTheme.bodySmall,
+                  if (automatic != null)
+                    SwitchListTile.adaptive(
+                      key: const Key('automatic-update-switch'),
+                      secondary: const Icon(Icons.autorenew_rounded),
+                      title: Text(strings.automaticUpdateChecks),
+                      subtitle: Text(
+                        strings.automaticUpdateChecksHint,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      value: automatic.enabled,
+                      onChanged: !automatic.loaded || automatic.saving
+                          ? null
+                          : (value) async {
+                              final saved = await automatic.setEnabled(value);
+                              if (!saved && context.mounted) {
+                                showAppToast(
+                                  context,
+                                  strings.updatePreferenceSaveFailed,
+                                );
+                              }
+                              if (saved && value) {
+                                unawaited(automatic.checkOnForeground());
+                              }
+                            },
                     ),
+                  ListTile(
+                    key: const Key('check-for-updates'),
+                    leading: Icon(
+                      Icons.system_update_rounded,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    title: Text(strings.checkForUpdates),
+                    subtitle:
+                        status == null ||
+                            (panel &&
+                                !_checking &&
+                                outcome?.status != ReleaseCheckStatus.failed)
+                        ? null
+                        : Text(status),
+                    trailing: _checking
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh),
+                    onTap:
+                        _checking ||
+                            _opening ||
+                            !_metadataLoaded ||
+                            !_modeLoaded ||
+                            _modeSaving ||
+                            update.busy
+                        ? null
+                        : () => unawaited(_onCheckTap(context)),
+                  ),
+                  if (android &&
+                      (outcome?.hasUpdate == true ||
+                          update.download != null)) ...[
+                    AppUpdatePanel(
+                      controller: update,
+                      mode: _mode,
+                      available: available,
+                    ),
+                    if (outcome?.hasUpdate == true &&
+                        outcome?.downloadForBuild(_buildNumber) == null &&
+                        update.download == null)
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(strings.updatePackageUnavailable),
+                      ),
                   ],
+                  if (outcome?.hasUpdate == true)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 16),
+                      child: TextButton(
+                        key: const Key('open-release-page'),
+                        onPressed: _opening
+                            ? null
+                            : () => unawaited(_openReleasePage(context)),
+                        child: Text(strings.openReleasePage),
+                      ),
+                    ),
+                  if (_showIosNote)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Text(
+                        strings.iosPackageNote,
+                        key: const Key('ios-release-note'),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  if (android)
+                    ExpansionTile(
+                      key: const Key('update-source-options'),
+                      enabled: !locked,
+                      leading: const Icon(Icons.public_outlined),
+                      shape: const Border(),
+                      collapsedShape: const Border(),
+                      title: Wrap(
+                        spacing: 8,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(strings.updateSource),
+                          Text(
+                            sourceTitle,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                      childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                      children: [
+                        IgnorePointer(ignoring: locked, child: sourcePicker),
+                      ],
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        children: [
+                          Text(strings.updateSource),
+                          const SizedBox(height: 8),
+                          IgnorePointer(ignoring: locked, child: sourcePicker),
+                        ],
+                      ),
+                    ),
                 ],
               ),
-              ListTile(
-                key: const Key('github-repository-link'),
-                leading: const Icon(Icons.source_outlined),
-                title: Text(strings.repository),
-                subtitle: const Text(siteMarkRepositoryUrl),
-                trailing: const Icon(Icons.open_in_new),
-                onTap: () => _openRepository(context),
-              ),
-              ListTile(
-                leading: const Icon(Icons.description_outlined),
-                title: Text(strings.license),
-                subtitle: Text(strings.licenseValue),
-              ),
-              ListTile(
-                key: const Key('font-credit'),
-                leading: const Icon(Icons.text_fields_outlined),
-                title: Text(strings.fontCredit),
-                subtitle: Text(strings.fontCreditValue),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  strings.fontCreditDetail,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-              const SizedBox(height: 8),
-              FilledButton.tonalIcon(
-                onPressed: () => showLicensePage(
-                  context: context,
-                  applicationName: strings.appName,
-                  applicationVersion: '$_version+$_buildNumber',
-                ),
-                icon: const Icon(Icons.article_outlined),
-                label: Text(strings.licenses),
+              SettingsGroup(
+                title: strings.appInfo,
+                children: [
+                  ExpansionTile(
+                    leading: const Icon(Icons.shield_outlined),
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    title: Text(strings.privacyDetails),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    children: [
+                      Text(
+                        strings.privacyStatements,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        strings.privacySummary,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      if (android) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          strings.updatePrivacyNotice,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ],
+                  ),
+                  ListTile(
+                    key: const Key('github-repository-link'),
+                    leading: const Icon(Icons.source_outlined),
+                    title: Text(strings.repository),
+                    subtitle: const Text(siteMarkRepositoryUrl),
+                    trailing: const Icon(Icons.open_in_new),
+                    onTap: () => _openRepository(context),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.description_outlined),
+                    title: Text(strings.license),
+                    subtitle: Text(strings.licenseValue),
+                  ),
+                  ExpansionTile(
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    key: const Key('font-credit'),
+                    leading: const Icon(Icons.text_fields_outlined),
+                    title: Text(strings.fontCredit),
+                    subtitle: Text(strings.fontCreditValue),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    children: [
+                      Text(
+                        strings.fontCreditDetail,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.article_outlined),
+                    title: Text(strings.licenses),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => showLicensePage(
+                      context: context,
+                      applicationName: strings.appName,
+                      applicationVersion: '$_version+$_buildNumber',
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

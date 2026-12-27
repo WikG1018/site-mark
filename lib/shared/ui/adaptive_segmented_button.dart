@@ -52,7 +52,7 @@ class AdaptiveSegmentedButton<T extends Object> extends StatelessWidget {
               maxLines: 1,
             )..layout();
             // Horizontal padding plus room for the selection checkmark.
-            final width = painter.width + 56;
+            final width = painter.width + (segment.icon == null ? 40 : 56);
             if (width > widest) widest = width;
             painter.dispose();
           }
@@ -68,31 +68,43 @@ class AdaptiveSegmentedButton<T extends Object> extends StatelessWidget {
               index >= 0 &&
               segments.length > 1;
           final colors = Theme.of(context).colorScheme;
+          if (vertical) {
+            return Material(
+              color: colors.surfaceContainerLowest,
+              clipBehavior: Clip.antiAlias,
+              borderRadius: const BorderRadius.all(AppRadius.md),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (i, segment) in segments.indexed) ...[
+                    if (i > 0)
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                    ListTile(
+                      minTileHeight: 52,
+                      leading: segment.icon,
+                      title: segment.label,
+                      titleTextStyle: Theme.of(context).textTheme.bodyLarge,
+                      enabled: segment.enabled,
+                      selected: selected.contains(segment.value),
+                      trailing: selected.contains(segment.value)
+                          ? const Icon(Icons.check_rounded)
+                          : const SizedBox.square(dimension: 24),
+                      onTap: !segment.enabled
+                          ? null
+                          : () {
+                              if (selected.contains(segment.value)) return;
+                              HapticFeedback.selectionClick();
+                              onSelectionChanged({segment.value});
+                            },
+                    ),
+                  ],
+                ],
+              ),
+            );
+          }
           final control = SegmentedButton<T>(
-            segments: vertical
-                ? [
-                    for (final segment in segments)
-                      ButtonSegment<T>(
-                        value: segment.value,
-                        icon: segment.icon,
-                        tooltip: segment.tooltip,
-                        enabled: segment.enabled,
-                        label: segment.label == null
-                            ? null
-                            : ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxWidth: (constraints.maxWidth - 56).clamp(
-                                    0,
-                                    double.infinity,
-                                  ),
-                                ),
-                                child: segment.label,
-                              ),
-                      ),
-                  ]
-                : segments,
             selected: selected,
-            direction: vertical ? Axis.vertical : Axis.horizontal,
+            segments: segments,
             // Material's control ships without haptics while the iOS branch
             // ticks natively; parity lives here, on real changes only.
             onSelectionChanged: (value) {
@@ -101,17 +113,7 @@ class AdaptiveSegmentedButton<T extends Object> extends StatelessWidget {
               }
               onSelectionChanged(value);
             },
-            // Stadium corners on a vertical control cut across the first
-            // and last label. A full-width rounded group remains readable.
-            style: vertical
-                ? (style ?? const ButtonStyle()).copyWith(
-                    shape: const WidgetStatePropertyAll(
-                      RoundedRectangleBorder(
-                        borderRadius: BorderRadius.all(AppRadius.md),
-                      ),
-                    ),
-                  )
-                : moving
+            style: moving
                 ? (style ?? const ButtonStyle()).copyWith(
                     backgroundColor: const WidgetStatePropertyAll(
                       Colors.transparent,
@@ -191,9 +193,7 @@ class AdaptiveSegmentedButton<T extends Object> extends StatelessWidget {
               ],
             );
           }
-          return vertical
-              ? SizedBox(width: constraints.maxWidth, child: control)
-              : control;
+          return control;
         },
       );
     }

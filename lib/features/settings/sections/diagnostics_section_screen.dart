@@ -26,57 +26,47 @@ class DiagnosticsSectionScreen extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Card(
-            color: Theme.of(context).colorScheme.primaryContainer,
+            elevation: 0,
+            color: Theme.of(context).colorScheme.surfaceContainerLowest,
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    strings.privacyProtection,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.verified_user_outlined,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          strings.privacyProtection,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
                   Text(strings.diagnosticsStoredLocally),
                   const SizedBox(height: 6),
-                  Text(strings.diagnosticBundlePrivacyNotice),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          // Platform behavior differences (background scheduling downgrade,
-          // photo-library deletion confirmation, approximate location). The
-          // deletion wording stays uniform on every platform — only iOS pops
-          // the system dialog, so "may confirm" is the honest common ground;
-          // the iOS-specific scheduling note is the one content branch.
-          Card(
-            color: Theme.of(context).colorScheme.primaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
                   Text(
-                    strings.platformDifferences,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                    strings.diagnosticBundlePrivacyNotice,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(strings.backgroundProcessingDescription),
-                  if (defaultTargetPlatform == TargetPlatform.iOS) ...[
-                    const SizedBox(height: 6),
-                    Text(strings.backgroundProcessingIosNote),
-                  ],
-                  const SizedBox(height: 6),
-                  Text(strings.photoLibraryDeleteConfirmationNote),
-                  const SizedBox(height: 6),
-                  Text(strings.locationAccuracyNote),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 12),
-          Text(strings.diagnosticsRetentionHint),
+          Text(
+            strings.diagnosticsRetentionHint,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: onGenerateAndShare == null
@@ -90,6 +80,24 @@ class DiagnosticsSectionScreen extends ConsumerWidget {
                 ? () => _clear(context, ref)
                 : () => onClear!(context),
             child: Text(strings.clearLocalDiagnostics),
+          ),
+          const SizedBox(height: 12),
+          ExpansionTile(
+            leading: const Icon(Icons.help_outline_rounded),
+            title: Text(strings.platformDifferences),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(strings.backgroundProcessingDescription),
+              if (defaultTargetPlatform == TargetPlatform.iOS) ...[
+                const SizedBox(height: 8),
+                Text(strings.backgroundProcessingIosNote),
+              ],
+              const SizedBox(height: 8),
+              Text(strings.photoLibraryDeleteConfirmationNote),
+              const SizedBox(height: 8),
+              Text(strings.locationAccuracyNote),
+            ],
           ),
         ],
       ),
@@ -131,7 +139,11 @@ class DiagnosticsSectionScreen extends ConsumerWidget {
       content: Text(strings.clearDiagnosticsContent),
       actions: [
         AppDialogAction(label: strings.cancel, result: false),
-        AppDialogAction(label: strings.clear, result: true, isDefault: true),
+        AppDialogAction(
+          label: strings.clear,
+          result: true,
+          isDestructive: true,
+        ),
       ],
     );
     if (confirmed != true) return;

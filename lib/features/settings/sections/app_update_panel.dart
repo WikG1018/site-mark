@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:sitemark/design_tokens.dart';
 import 'package:sitemark/domain/release_check.dart';
 import 'package:sitemark/l10n/app_strings.dart';
 import 'package:sitemark/platform/app_update_controller.dart';
@@ -21,12 +22,16 @@ class AppUpdatePanel extends StatelessWidget {
       listenable: controller,
       builder: (context, _) {
         final strings = AppStrings.of(context);
-        final asset = available ?? controller.download;
+        final asset = controller.busy
+            ? controller.download
+            : available ?? controller.download;
         if (asset == null) return const SizedBox.shrink();
         final current = controller.download?.tag == asset.tag;
         final phase = current ? controller.phase : AppUpdatePhase.idle;
         final downloading = phase == AppUpdatePhase.downloading;
-        final canInstall = current && controller.readyPath != null;
+        final needsPermission = phase == AppUpdatePhase.permissionRequired;
+        final canInstall =
+            current && controller.readyPath != null && !needsPermission;
         final busy = controller.busy;
         final percent = ((controller.progress ?? 0) * 100).round();
         final size = (asset.sizeBytes / (1024 * 1024)).toStringAsFixed(1);
@@ -47,23 +52,31 @@ class AppUpdatePanel extends StatelessWidget {
           AppUpdatePhase.idle =>
             '$size MB · ${asset.variant.name == 'arm64' ? 'ARM64' : strings.updateUniversal}',
         };
-        return Padding(
-          padding: const EdgeInsets.all(16),
+        final theme = Theme.of(context);
+        return Container(
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerLow,
+            borderRadius: const BorderRadius.all(AppRadius.md),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 strings.newVersionFound(asset.tag.substring(1)),
-                style: Theme.of(context).textTheme.titleMedium,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
                 message,
                 key: const Key('update-status'),
-                style: TextStyle(
+                style: theme.textTheme.bodyMedium?.copyWith(
                   color: phase == AppUpdatePhase.failed
                       ? Theme.of(context).colorScheme.error
-                      : null,
+                      : theme.colorScheme.onSurfaceVariant,
                 ),
               ),
               if (downloading || phase == AppUpdatePhase.verifying) ...[
@@ -78,7 +91,7 @@ class AppUpdatePanel extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  if (!busy)
+                  if (!busy && !needsPermission)
                     FilledButton.icon(
                       key: const Key('download-update'),
                       icon: Icon(
@@ -101,8 +114,8 @@ class AppUpdatePanel extends StatelessWidget {
                       onPressed: controller.cancel,
                       child: Text(strings.cancel),
                     ),
-                  if (phase == AppUpdatePhase.permissionRequired)
-                    OutlinedButton(
+                  if (needsPermission)
+                    FilledButton(
                       key: const Key('allow-update-installation'),
                       onPressed: () =>
                           unawaited(controller.openPermissionSettings()),
@@ -116,11 +129,17 @@ class AppUpdatePanel extends StatelessWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Text(
-                strings.updateDownloadNote,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              if (downloading || phase == AppUpdatePhase.idle) ...[
+                const SizedBox(height: 6),
+                Text(
+                  downloading
+                      ? strings.updateWhileDownloading
+                      : strings.updateDownloadNote,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ],
           ),
         );

@@ -76,9 +76,12 @@ class AppUpdateController extends ChangeNotifier {
     Future<Directory> Function()? directory,
     UpdateInstaller? installer,
     Future<void> Function()? openPermissionSettings,
+    Future<bool> Function()? canInstallUpdates,
   }) : _transport = transport ?? openUpdateTransfer,
        _directory = directory ?? _updateDirectory,
        _installer = installer ?? AppUpdateApi().openInstaller,
+       _canInstallUpdates =
+           canInstallUpdates ?? AppUpdateApi().canInstallUpdates,
        _openPermissionSettings =
            openPermissionSettings ??
            AppUpdateApi().openInstallPermissionSettings;
@@ -87,6 +90,16 @@ class AppUpdateController extends ChangeNotifier {
   final Future<Directory> Function() _directory;
   final UpdateInstaller _installer;
   final Future<void> Function() _openPermissionSettings;
+  final Future<bool> Function() _canInstallUpdates;
+  final _phaseChanges = ValueNotifier<AppUpdatePhase>(AppUpdatePhase.idle);
+  Listenable get phaseChanges => _phaseChanges;
+  ReleaseCheckOutcome? _lastCheck;
+  ReleaseCheckOutcome? get lastCheck => _lastCheck;
+  void rememberCheck(ReleaseCheckOutcome? value) {
+    _lastCheck = value;
+    _notify();
+  }
+
   AppUpdatePhase phase = AppUpdatePhase.idle;
   AppUpdateFailure? failure;
   ReleaseDownload? download;
@@ -95,6 +108,7 @@ class AppUpdateController extends ChangeNotifier {
   UpdateCancellation? _cancellation;
   int _generation = 0;
   bool _disposed = false;
+  bool _openingPermissionSettings = false;
   Completer<void>? _finished;
 
   bool get busy =>
@@ -105,7 +119,9 @@ class AppUpdateController extends ChangeNotifier {
       ? null
       : (receivedBytes / download!.sizeBytes).clamp(0, 1);
   void _notify() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    _phaseChanges.value = phase;
+    notifyListeners();
   }
 
   Future<void> start(ReleaseDownload asset, ReleaseCheckMode mode) async {
@@ -301,13 +317,44 @@ class AppUpdateController extends ChangeNotifier {
     _notify();
   }
 
+  Future<void> refreshInstallPermission() async {
+    if (_disposed || phase != AppUpdatePhase.permissionRequired) return;
+    final generation = _generation;
+    try {
+      if (await _canInstallUpdates() &&
+          !_disposed &&
+          generation == _generation &&
+          phase == AppUpdatePhase.permissionRequired &&
+          readyPath != null) {
+        phase = AppUpdatePhase.ready;
+        _notify();
+      }
+    } catch (_) {
+      // A failed query is not evidence of permission. Keep the settings action.
+    }
+  }
+
   Future<void> openPermissionSettings() async {
+    if (_disposed ||
+        _openingPermissionSettings ||
+        phase != AppUpdatePhase.permissionRequired) {
+      return;
+    }
+    final generation = _generation;
+    _openingPermissionSettings = true;
     try {
       await _openPermissionSettings();
     } catch (_) {
+      if (_disposed ||
+          generation != _generation ||
+          phase != AppUpdatePhase.permissionRequired) {
+        return;
+      }
       failure = AppUpdateFailure.installation;
       phase = AppUpdatePhase.failed;
       _notify();
+    } finally {
+      _openingPermissionSettings = false;
     }
   }
 
@@ -315,6 +362,7 @@ class AppUpdateController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _cancellation?.cancel();
+    _phaseChanges.dispose();
     super.dispose();
   }
 }

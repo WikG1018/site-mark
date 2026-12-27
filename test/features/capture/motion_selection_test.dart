@@ -17,6 +17,7 @@ import 'package:sitemark/features/projects/project_detail_screen.dart';
 import 'package:sitemark/l10n/app_strings.dart';
 import 'package:sitemark/platform/platform_services.dart';
 import 'package:sitemark/shared/ui/floating_dock_layout.dart';
+import 'package:sitemark/shared/ui/adaptive_toast.dart';
 import 'package:sitemark/workflow/capture_media_service.dart';
 import 'package:sitemark/workflow/project_export_service.dart';
 import 'package:skeletonizer/skeletonizer.dart';
@@ -159,11 +160,11 @@ void main() {
     expect(find.byTooltip('导出所选'), findsOneWidget);
     expect(find.byTooltip('保存到相册'), findsOneWidget);
     expect(find.byTooltip('清理原图'), findsOneWidget);
-    expect(find.byTooltip('全部删除'), findsOneWidget);
+    expect(find.byTooltip('删除所选'), findsOneWidget);
     expect(find.text('导出所选'), findsOneWidget);
     expect(find.text('保存到相册'), findsOneWidget);
     expect(find.text('清理原图'), findsOneWidget);
-    expect(find.text('全部删除'), findsOneWidget);
+    expect(find.text('删除所选'), findsOneWidget);
     for (final name in ['export', 'gallery', 'originals', 'delete']) {
       final surface = tester.widget<Material>(
         find.byKey(Key('batch-action-$name-surface')),
@@ -486,22 +487,91 @@ void main() {
   );
 
   // ─── Test 5: Execute 路径 ──────────────────────────────────────────────
-  testWidgets('clear-originals executes after 5-second timer expires', (
+  for (final replaceNotice in [true, false]) {
+    testWidgets(
+      replaceNotice
+          ? 'batch cleanup stops when the undo notice is replaced'
+          : 'clear-originals executes after 5-second timer expires',
+      (tester) async {
+        await seedReadyCapture();
+
+        final files = _TestFileStore();
+        final media = CaptureMediaService(
+          database: database,
+          platform: _TestPlatform(),
+          outputPaths: _TestOutputPaths(),
+          files: files,
+        );
+        final controller = CaptureSelectionController()
+          ..enter()
+          ..replaceAll(['capture-1'], allReady: true);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('zh'),
+            supportedLocales: AppStrings.supportedLocales,
+            localizationsDelegates: const [
+              AppStrings.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: Scaffold(
+              bottomNavigationBar: CaptureBatchActionBar(
+                controller: controller,
+                mediaService: media,
+                exportService: buildTestExportService(database),
+                shareService: _TestShareService(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Tap the "清理原图" action button.
+        await tester.tap(find.byIcon(Icons.cleaning_services_outlined));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('将在 5 秒后清理'), findsOneWidget);
+
+        if (replaceNotice) {
+          showAppToast(
+            tester.element(find.byType(CaptureBatchActionBar)),
+            'new',
+            replace: true,
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('撤销'), findsNothing);
+        }
+        // Advance past the 5-second timer to trigger execution.
+        await tester.pump(const Duration(seconds: 6));
+        await tester.pumpAndSettle();
+
+        final after = await database.captureById('capture-1');
+        expect(after?.originalDeletedAt, replaceNotice ? isNull : isNotNull);
+
+        await disposeTree(tester);
+      },
+    );
+  }
+
+  testWidgets('a mid-batch exception does not double count successful photos', (
     tester,
   ) async {
-    await seedReadyCapture();
-
-    final files = _TestFileStore();
-    final media = CaptureMediaService(
+    final media = _RecordingDeleteMediaService(
       database: database,
-      platform: _TestPlatform(),
-      outputPaths: _TestOutputPaths(),
-      files: files,
+      failAfterFirst: true,
+      result: Future.value(
+        const CaptureActionResult(
+          succeededIds: ['a'],
+          skippedIds: [],
+          failures: {},
+        ),
+      ),
     );
     final controller = CaptureSelectionController()
       ..enter()
-      ..replaceAll(['capture-1'], allReady: true);
-
+      ..selectAll(['a', 'b']);
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('zh'),
@@ -522,22 +592,11 @@ void main() {
         ),
       ),
     );
+    await tester.tap(find.byIcon(Icons.delete_outline));
     await tester.pumpAndSettle();
-
-    // Tap the "清理原图" action button.
-    await tester.tap(find.byIcon(Icons.cleaning_services_outlined));
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
     await tester.pumpAndSettle();
-
-    expect(find.textContaining('将在 5 秒后清理'), findsOneWidget);
-
-    // Advance past the 5-second timer to trigger execution.
-    await tester.pump(const Duration(seconds: 6));
-    await tester.pumpAndSettle();
-
-    // The original must have been cleared.
-    final after = await database.captureById('capture-1');
-    expect(after?.originalDeletedAt, isNotNull);
-
+    expect(find.textContaining('成功 1，跳过 0，失败 1'), findsOneWidget);
     await disposeTree(tester);
   });
 
@@ -854,19 +913,24 @@ class _TestShareService implements ShareFileService {
 }
 
 class _RecordingDeleteMediaService extends CaptureMediaService {
-  _RecordingDeleteMediaService({required super.database, required this.result})
-    : super(
-        platform: _TestPlatform(),
-        outputPaths: _TestOutputPaths(),
-        files: _TestFileStore(),
-      );
+  _RecordingDeleteMediaService({
+    required super.database,
+    required this.result,
+    this.failAfterFirst = false,
+  }) : super(
+         platform: _TestPlatform(),
+         outputPaths: _TestOutputPaths(),
+         files: _TestFileStore(),
+       );
 
   final Future<CaptureActionResult> result;
+  final bool failAfterFirst;
   final List<List<String>> deleteCalls = [];
 
   @override
   Future<CaptureActionResult> deleteAll(List<String> captureIds) {
     deleteCalls.add(List.unmodifiable(captureIds));
+    if (failAfterFirst && deleteCalls.length > 1) throw StateError('test');
     return result;
   }
 }

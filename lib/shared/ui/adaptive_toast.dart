@@ -8,10 +8,12 @@ import 'package:sitemark/shared/ui/glass_surface.dart';
 
 /// Label + callback of a toast's trailing action (e.g. 撤销).
 class AppToastAction {
-  const AppToastAction({required this.label, required this.onPressed});
+  const AppToastAction({required this.label, this.onPressed});
 
   final String label;
-  final VoidCallback onPressed;
+
+  /// When omitted (e.g. undo), the action only cancels the pending timeout.
+  final VoidCallback? onPressed;
 }
 
 /// Shows a transient confirmation as a floating glass capsule — the same
@@ -22,73 +24,78 @@ class AppToastAction {
 /// app's floating glass surfaces.
 ///
 /// [replace] clears any visible toast first instead of queueing behind it.
-void showAppToast(
+AppToastHandle showAppToast(
   BuildContext context,
   String message, {
   AppToastAction? action,
   bool replace = false,
   Duration duration = const Duration(seconds: 4),
+  VoidCallback? onTimeout,
 }) {
-  if (replace) {
-    _removeCurrent();
-  } else if (_currentEntry != null) {
-    // Keep the newest toast only, matching the previous hide+show Material
-    // sequence callers relied on.
-    _animatedDismiss?.call();
-  }
   final overlay = Overlay.of(context, rootOverlay: true);
-  OverlayEntry? entry;
-  entry = OverlayEntry(
-    builder: (entryContext) => _ToastCapsule(
+  _currentToast?.dismiss(immediate: replace);
+  final handle = AppToastHandle._();
+  final entry = OverlayEntry(
+    builder: (_) => _ToastCapsule(
+      handle: handle,
       message: message,
       action: action,
       duration: duration,
-      // Only the toast that is still current may tear down the slot — a
-      // replacement shown while this one fades out must survive.
-      onDismiss: () {
-        if (identical(_currentEntry, entry)) _removeCurrent();
-      },
+      onTimeout: onTimeout,
     ),
   );
-  _currentEntry = entry;
+  _currentToast = handle;
+  handle._entry = entry;
   overlay.insert(entry);
+  return handle;
 }
 
-/// Immediately hides the visible toast.
-void hideAppToast() {
-  final animated = _animatedDismiss;
-  if (animated != null) {
-    animated();
-    return;
+void hideAppToast() => _currentToast?.dismiss();
+
+AppToastHandle? _currentToast;
+
+/// Owns exactly one overlay. A departing toast must remove its own entry,
+/// never a newer message that happens to occupy the same slot.
+final class AppToastHandle {
+  AppToastHandle._();
+  OverlayEntry? _entry;
+  _ToastCapsuleState? _state;
+
+  bool get isActive => identical(this, _currentToast);
+
+  void dismiss({bool immediate = false}) {
+    if (!isActive) return;
+    _currentToast = null;
+    final state = _state;
+    if (immediate || state == null) {
+      _remove();
+    } else {
+      state._dismissAnimated();
+    }
   }
-  _removeCurrent();
-}
 
-OverlayEntry? _currentEntry;
-
-/// Set by the visible capsule so timer/hide paths fade out instead of
-/// yanking the capsule off screen.
-void Function()? _animatedDismiss;
-
-void _removeCurrent() {
-  final entry = _currentEntry;
-  _currentEntry = null;
-  _animatedDismiss = null;
-  entry?.remove();
+  void _remove() {
+    final entry = _entry;
+    _entry = null;
+    entry?.remove();
+    entry?.dispose();
+  }
 }
 
 class _ToastCapsule extends StatefulWidget {
   const _ToastCapsule({
     required this.message,
     required this.duration,
-    required this.onDismiss,
+    required this.handle,
+    this.onTimeout,
     this.action,
   });
 
   final String message;
   final AppToastAction? action;
   final Duration duration;
-  final VoidCallback onDismiss;
+  final AppToastHandle handle;
+  final VoidCallback? onTimeout;
 
   @override
   State<_ToastCapsule> createState() => _ToastCapsuleState();
@@ -103,6 +110,7 @@ class _ToastCapsuleState extends State<_ToastCapsule>
   late final CurvedAnimation _motion;
   Timer? _autoDismiss;
   bool _entranceStarted = false;
+  bool _reduceMotion = false;
 
   @override
   void initState() {
@@ -113,18 +121,23 @@ class _ToastCapsuleState extends State<_ToastCapsule>
       curve: AppMotion.springSlideRise,
       reverseCurve: AppMotion.emphasizedAccelerate,
     );
-    _animatedDismiss = _dismissAnimated;
+    widget.handle._state = this;
     // Own the auto-dismiss timer so overlay/route teardown can cancel it in
     // [dispose] — a module-level timer would outlive a never-built entry.
-    _autoDismiss = Timer(widget.duration, _dismissAnimated);
+    _autoDismiss = Timer(widget.duration, () {
+      if (!widget.handle.isActive) return;
+      widget.handle.dismiss();
+      widget.onTimeout?.call();
+    });
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
     if (_entranceStarted) return;
     _entranceStarted = true;
-    if (!MediaQuery.disableAnimationsOf(context)) {
+    if (!_reduceMotion) {
       _controller
         ..duration = AppMotion.short4
         ..forward(from: 0);
@@ -134,26 +147,22 @@ class _ToastCapsuleState extends State<_ToastCapsule>
   void _dismissAnimated() {
     _autoDismiss?.cancel();
     _autoDismiss = null;
-    if (!mounted) {
-      widget.onDismiss();
-      return;
-    }
-    if (MediaQuery.disableAnimationsOf(context)) {
-      widget.onDismiss();
+    if (!mounted || _reduceMotion) {
+      widget.handle._remove();
       return;
     }
     _controller
       ..duration = AppMotion.short4
-      ..reverse().whenComplete(widget.onDismiss);
+      ..reverse().whenComplete(widget.handle._remove);
   }
 
   @override
   void dispose() {
     _autoDismiss?.cancel();
     _autoDismiss = null;
-    if (identical(_animatedDismiss, _dismissAnimated)) {
-      _animatedDismiss = null;
-    }
+    if (widget.handle.isActive) _currentToast = null;
+    widget.handle._state = null;
+    widget.handle._entry = null;
     _motion.dispose();
     _controller.dispose();
     super.dispose();
@@ -206,9 +215,10 @@ class _ToastCapsuleState extends State<_ToastCapsule>
                           if (widget.action != null)
                             TextButton(
                               onPressed: () {
+                                if (!widget.handle.isActive) return;
+                                widget.handle.dismiss();
                                 HapticFeedback.selectionClick();
-                                widget.action!.onPressed();
-                                _dismissAnimated();
+                                widget.action!.onPressed?.call();
                               },
                               style: TextButton.styleFrom(
                                 foregroundColor: scheme.primary,

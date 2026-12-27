@@ -11,6 +11,33 @@ void main() {
     );
   }
 
+  testWidgets('long disclosure scrolls without moving the decision', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 460);
+    addTearDown(tester.view.reset);
+    await pumpHost(tester);
+    final result = showAppDialog<bool>(
+      context: tester.element(find.byType(Scaffold)),
+      title: const Text('Privacy'),
+      content: Text('Information about this data. ' * 100),
+      actions: [AppDialogAction(label: 'Cancel', result: false)],
+    );
+    await tester.pumpAndSettle();
+    final cancel = find.text('Cancel');
+    final start = tester.getCenter(cancel);
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+    expect(scroll.position.maxScrollExtent, greaterThan(0));
+    await tester.drag(find.byType(Scrollable), const Offset(0, -180));
+    await tester.pumpAndSettle();
+    expect(scroll.position.pixels, greaterThan(0));
+    expect(tester.getCenter(cancel), start);
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(await result, isFalse);
+  });
+
   testWidgets('android platform keeps the Material alert composition', (
     tester,
   ) async {

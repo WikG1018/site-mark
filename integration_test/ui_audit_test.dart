@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sitemark/background/capture_background_scheduler.dart';
 import 'package:sitemark/data/app_database.dart';
 import 'package:sitemark/domain/capture_status.dart';
@@ -15,7 +16,10 @@ import 'package:sitemark/features/capture/capture_record_card.dart';
 import 'package:sitemark/features/capture/capture_image_preview.dart';
 import 'package:sitemark/features/capture/capture_fullscreen_screen.dart';
 import 'package:sitemark/features/settings/global_settings_screen.dart';
-import 'package:sitemark/main.dart';
+import 'package:sitemark/app.dart';
+import 'package:sitemark/platform/automatic_update_controller.dart';
+import 'package:sitemark/platform/github_release_client.dart';
+import 'package:sitemark/platform/release_check_mode_store.dart';
 import 'package:sitemark/platform/notification_service.dart';
 import 'package:sitemark/platform/platform_services.dart';
 import 'package:sitemark/platform/app_update_controller.dart';
@@ -59,12 +63,38 @@ void main() {
     }
     try {
       await tester.pumpWidget(
-        MyApp(
-          database: database,
-          initialLocale: const Locale('zh'),
-          outputPaths: _AuditOutputPaths(image),
-          backgroundScheduler: _NoopScheduler(),
-          completionNotificationService: _NoopNotifications(),
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(database),
+            startupRecoveryEnabledProvider.overrideWithValue(false),
+            initialLocaleProvider.overrideWithValue(const Locale('zh')),
+            captureOutputPathsProvider.overrideWithValue(
+              _AuditOutputPaths(image),
+            ),
+            captureBackgroundSchedulerProvider.overrideWithValue(
+              _NoopScheduler(),
+            ),
+            completionNotificationServiceProvider.overrideWithValue(
+              _NoopNotifications(),
+            ),
+            releaseLookupProvider.overrideWithValue(_AuditLookup()),
+            releaseCheckModeStoreProvider.overrideWithValue(
+              MemoryReleaseCheckModeStore(),
+            ),
+            automaticUpdateControllerProvider.overrideWith((ref) {
+              final controller = AutomaticUpdateController(
+                store: FileAutomaticUpdateStore(
+                  directory: () async => directory,
+                ),
+                lookup: ref.watch(releaseLookupProvider),
+                modes: ref.watch(releaseCheckModeStoreProvider),
+                version: () async => (await PackageInfo.fromPlatform()).version,
+              );
+              ref.onDispose(controller.dispose);
+              return controller;
+            }),
+          ],
+          child: const SiteMarkApp(),
         ),
       );
       await tester.pumpAndSettle();
@@ -94,6 +124,25 @@ void main() {
         await binding.takeScreenshot(name);
       }
 
+      if (Platform.isAndroid) {
+        final notice = find.byKey(const Key('automatic-update-notice'));
+        for (var i = 0; i < 40 && notice.evaluate().isEmpty; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(notice, findsOneWidget);
+        await shot('00-home-notice');
+        await tester.tap(find.byKey(const Key('view-automatic-update')));
+        await shot('00a-update-details');
+        expect(find.byType(AboutSectionScreen), findsOneWidget);
+        expect(find.byKey(const Key('download-update')), findsOneWidget);
+        expect(find.textContaining('1.0.37'), findsWidgets);
+        expect(notice, findsNothing);
+        await tester.tap(find.byTooltip('返回').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('root-destination-projects')));
+        await tester.pumpAndSettle();
+        expect(notice, findsNothing);
+      }
       await shot('01-projects');
       await tester.tap(find.byKey(const Key('root-destination-records')));
       await tester.pumpAndSettle();
@@ -136,6 +185,7 @@ void main() {
       expect(find.byType(CaptureRecordCard), findsNothing);
       await tester.tap(find.byKey(const Key('root-destination-settings')));
       await tester.pumpAndSettle();
+      await shot('06a-settings');
       final about = find.byKey(const Key('settings-entry-about'));
       await tester.scrollUntilVisible(
         about,
@@ -152,7 +202,7 @@ void main() {
         tester.element(find.byType(AboutSectionScreen)),
       ).read(appUpdateControllerProvider);
       updates.download = ReleaseDownload(
-        tag: 'v1.0.33',
+        tag: 'v1.0.37',
         variant: ReleaseApkVariant.universal,
         sizeBytes: 80000000,
         sha256: 'a' * 64,
@@ -161,13 +211,42 @@ void main() {
       // assigning synthetic progress. No network or installation is started.
       updates.phase = AppUpdatePhase.downloading;
       updates.receivedBytes = 40000000;
+      // Publish the synthetic lookup just as the manual check does so that
+      // the settings route kept beneath About receives a real notification.
+      updates.rememberCheck(
+        ReleaseCheckOutcome(
+          status: ReleaseCheckStatus.updateAvailable,
+          tag: updates.download!.tag,
+          versionLabel: '1.0.37',
+          source: ReleaseSource.official,
+          downloads: [updates.download!],
+        ),
+      );
+      await tester.tap(find.byTooltip('返回').first);
+      await tester.pumpAndSettle();
+      await shot('07a-download-summary');
+      expect(find.text('下载中 50%'), findsOneWidget);
+      await tester.tap(about);
+      await tester.pumpAndSettle();
+      await shot('08-update-progress');
+      expect(find.text('已是最新版本'), findsNothing);
+      await tester.tap(find.byKey(const Key('cancel-update-download')));
+      await shot('09-update-cancelled');
+      // Synthetic state only: no APK, permission request or install is issued.
+      updates.phase = AppUpdatePhase.permissionRequired;
+      updates.readyPath = '${directory.path}/fixture.apk';
+      updates.rememberCheck(updates.lastCheck);
       await tester.tap(find.byTooltip('返回').first);
       await tester.pumpAndSettle();
       await tester.tap(about);
       await tester.pumpAndSettle();
-      await shot('08-update-progress');
-      await tester.tap(find.byKey(const Key('cancel-update-download')));
-      await shot('09-update-cancelled');
+      expect(find.byKey(const Key('download-update')), findsNothing);
+      expect(
+        find.byKey(const Key('allow-update-installation')),
+        findsOneWidget,
+      );
+      await shot('10-update-permission');
+      expect(find.text('已是最新版本'), findsNothing);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
@@ -218,6 +297,32 @@ Future<String> _fixtureImage(
   image.dispose();
   picture.dispose();
   return file.path;
+}
+
+/// Only the lookup is synthetic; the production reminder still decides when
+/// to display, navigates to About, and persists its cooldown in a temp folder.
+class _AuditLookup implements ReleaseLookup {
+  @override
+  Future<ReleaseCheckOutcome> check({
+    required String localVersion,
+    required ReleaseCheckMode mode,
+  }) async => ReleaseCheckOutcome(
+    status: ReleaseCheckStatus.updateAvailable,
+    tag: 'v1.0.37',
+    versionLabel: '1.0.37',
+    source: ReleaseSource.official,
+    downloads: [
+      ReleaseDownload(
+        tag: 'v1.0.37',
+        variant: ReleaseApkVariant.universal,
+        sizeBytes: 80000000,
+        sha256: 'a' * 64,
+      ),
+    ],
+  );
+
+  @override
+  Future<Uri?> resolveReleasePage(ReleaseCheckOutcome outcome) async => null;
 }
 
 class _AuditOutputPaths implements CaptureOutputPaths {

@@ -192,6 +192,7 @@ class _CaptureFullscreenScreenState
   final Map<String, VoidCallback> _transformationListeners = {};
   final Map<String, GlobalKey> _frameKeys = {};
   final Map<String, Future<String?>> _pathFutures = {};
+  bool _pruneScheduled = false;
   late final AnimationController _scaleController = AnimationController(
     vsync: this,
     duration: AppMotion.medium4,
@@ -239,11 +240,43 @@ class _CaptureFullscreenScreenState
 
   TransformationController _controllerFor(String photoId) {
     return _transformationControllers.putIfAbsent(photoId, () {
+      _schedulePagePrune();
       final controller = TransformationController();
       void listener() => _onTransformChanged(photoId);
       _transformationListeners[photoId] = listener;
       controller.addListener(listener);
       return controller;
+    });
+  }
+
+  // PageView discards the page widgets, but the viewer owns their transforms
+  // and path futures. Keep a small back-swipe window and any mounted page
+  // (including a frame temporarily reparented during a Hero transition).
+  void _schedulePagePrune() {
+    if (_pruneScheduled) return;
+    _pruneScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pruneScheduled = false;
+      if (!mounted) return;
+      final keep = <String>{
+        for (
+          var i = _currentPage - _prefetchEdgeDistance;
+          i <= _currentPage + _prefetchEdgeDistance;
+          i++
+        )
+          if (i >= 0 && i < _photos.length) _photos[i].id,
+      };
+      _transformationControllers.removeWhere((id, controller) {
+        if (keep.contains(id) || _frameKeys[id]?.currentContext != null) {
+          return false;
+        }
+        final listener = _transformationListeners.remove(id);
+        if (listener != null) controller.removeListener(listener);
+        controller.dispose();
+        _frameKeys.remove(id);
+        _pathFutures.remove(id);
+        return true;
+      });
     });
   }
 
@@ -368,6 +401,13 @@ class _CaptureFullscreenScreenState
     if (!mounted) return;
     final sequence = widget.sequence;
     if (sequence == null) return;
+    // Loading, errors and batches of skipped files also notify. They can
+    // change retry controls, but never reorder the existing photo list.
+    if (sequence.photos.length == _photos.length) {
+      setState(() {});
+      _scheduleAdjacentPrefetch();
+      return;
+    }
     final nextPhotos = List<CaptureFullscreenPhoto>.of(sequence.photos);
     final oldFirstId = _photos.first.id;
     final prependCount = nextPhotos.indexWhere(
@@ -448,6 +488,7 @@ class _CaptureFullscreenScreenState
       _zoomed = zoomed;
       _dragOffset.value = 0;
     });
+    _schedulePagePrune();
     _maybeLoadAdjacent(index);
   }
 

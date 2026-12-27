@@ -100,7 +100,7 @@ class GlassSurface extends StatelessWidget {
       GlassSurfaceStyle.lens =>
         solid
             ? (isDark ? const Color(0xff46505b) : Colors.white)
-            : (isDark ? const Color(0x327b8897) : const Color(0x8dffffff)),
+            : (isDark ? const Color(0x20ffffff) : const Color(0xb8ffffff)),
       GlassSurfaceStyle.navigation || GlassSurfaceStyle.floating =>
         (isDark ? const Color(0xff20252b) : const Color(0xfff9fbfd)).withValues(
           alpha: solid
@@ -125,24 +125,30 @@ class GlassSurface extends StatelessWidget {
                 child: DecoratedBox(
                   key: Key('glass-${style.name}-sheen'),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment(dx * .38, -1),
-                      end: Alignment(-dx * .26, 1),
-                      colors: isDark
-                          ? [
-                              white(lens ? .085 : .04),
-                              white(.012),
-                              shade(.018),
-                              white(lens ? .064 : .012),
-                            ]
-                          : [
-                              white(lens ? .63 : .39),
-                              white(.012),
-                              shade(lens ? .019 : .009),
-                              white(lens ? .29 : .05),
-                            ],
-                      stops: const [0, .29, .74, 1],
-                    ),
+                    gradient: lens
+                        ? LinearGradient(
+                            begin: Alignment(dx * .38, -1),
+                            end: Alignment(-dx * .26, 1),
+                            colors: [white(isDark ? .045 : .28), white(0)],
+                          )
+                        : LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: isDark
+                                ? [
+                                    white(.04),
+                                    white(.012),
+                                    shade(.018),
+                                    white(.012),
+                                  ]
+                                : [
+                                    white(.39),
+                                    white(.012),
+                                    shade(.009),
+                                    white(.05),
+                                  ],
+                            stops: const [0, .29, .74, 1],
+                          ),
                   ),
                 ),
               ),
@@ -205,7 +211,7 @@ class GlassSurface extends StatelessWidget {
   }
 }
 
-/// Small directional strokes give the lens depth without a second backdrop.
+/// The lens carries just one moving edge. The outer shell keeps its own rim.
 class _GlassEdge extends CustomPainter {
   const _GlassEdge(
     this.radius,
@@ -255,7 +261,16 @@ class _GlassEdge extends CustomPainter {
       );
       return;
     }
-    final dx = pos.clamp(-1.0, 1.0);
+    if (lens) {
+      rim(
+        0,
+        .85,
+        [w(dark ? .34 : .96), w(dark ? .10 : .52), k(dark ? .16 : .075)],
+        const [0, .52, 1],
+        pos * .42,
+      );
+      return;
+    }
     rim(
       0,
       .78,
@@ -265,50 +280,19 @@ class _GlassEdge extends CustomPainter {
         k(dark ? .45 : .19),
         w(dark ? .25 : .74),
       ],
-      [0, .32, .77, 1],
-      dx * .36,
+      const [0, .32, .77, 1],
     );
     rim(
       .8,
-      lens ? 1.12 : .7,
+      .7,
       [
         w(dark ? .16 : .88),
         k(dark ? .12 : .08),
         w(dark ? .06 : .67),
         w(dark ? .23 : .96),
       ],
-      [0, .37, .73, 1],
-      dx * .34,
+      const [0, .37, .73, 1],
     );
-    if (lens) {
-      // Side refraction: a broad edge in motion, a thin edge at rest.
-      final caustic = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.3 + dx.abs() * 1.3
-        ..shader = LinearGradient(
-          begin: Alignment(-1, dx * .35),
-          end: Alignment(1, -dx * .35),
-          colors: [
-            w(dark ? .24 : .83),
-            k(.05),
-            w(0),
-            w(0),
-            k(.07),
-            w(dark ? .26 : .83),
-          ],
-          stops: const [0, .058, .21, .79, .942, 1],
-        ).createShader(rect);
-      canvas.drawRRect(path.deflate(3), caustic);
-      final flare = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.7
-        ..shader = RadialGradient(
-          center: Alignment(.77 * dx - .08, -.96),
-          radius: .58,
-          colors: [w(dark ? .64 : 1), w(0)],
-        ).createShader(rect);
-      canvas.drawRRect(path.deflate(1.15), flare);
-    }
   }
 
   @override

@@ -50,9 +50,6 @@ void main() {
           expect(find.textContaining('清除本机诊断记录'), findsNothing);
         }
 
-        // The platform-differences card pushed the actions below the fold in
-        // the default test viewport; bring the button into view before
-        // tapping.
         await tester.ensureVisible(
           find.text(strings.generateAndShareDiagnosticBundle),
         );
@@ -92,6 +89,13 @@ void main() {
         expect(find.text(strings.platformDifferences), findsOneWidget);
         expect(
           find.text(strings.backgroundProcessingDescription),
+          findsNothing,
+        );
+        await tester.ensureVisible(find.text(strings.platformDifferences));
+        await tester.tap(find.text(strings.platformDifferences));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(strings.backgroundProcessingDescription),
           findsOneWidget,
         );
         // The unified copy must promise neither "always confirms" nor "never
@@ -117,6 +121,9 @@ void main() {
       await pumpScreen(tester, const Locale('zh'));
       final strings = AppStrings(const Locale('zh'));
 
+      await tester.ensureVisible(find.text(strings.platformDifferences));
+      await tester.tap(find.text(strings.platformDifferences));
+      await tester.pumpAndSettle();
       expect(find.text(strings.backgroundProcessingIosNote), findsOneWidget);
     } finally {
       // Reset before the binding's invariant check runs (addTearDown fires
@@ -131,6 +138,9 @@ void main() {
       await pumpScreen(tester, const Locale('zh'));
       final strings = AppStrings(const Locale('zh'));
 
+      await tester.ensureVisible(find.text(strings.platformDifferences));
+      await tester.tap(find.text(strings.platformDifferences));
+      await tester.pumpAndSettle();
       expect(find.text(strings.backgroundProcessingIosNote), findsNothing);
     } finally {
       debugDefaultTargetPlatformOverride = null;

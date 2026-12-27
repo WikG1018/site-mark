@@ -46,6 +46,8 @@ abstract class AppUpdateApi {
   );
 
   void openInstallPermissionSettings();
+
+  bool canInstallUpdates();
 }
 
 enum LocationOutcome {

@@ -168,6 +168,30 @@ void main() {
     },
   );
 
+  test('late permission navigation failure cannot overwrite a grant', () async {
+    final pending = Completer<void>();
+    var calls = 0;
+    final c =
+        AppUpdateController(
+            canInstallUpdates: () async => true,
+            openPermissionSettings: () {
+              calls++;
+              return pending.future;
+            },
+          )
+          ..phase = AppUpdatePhase.permissionRequired
+          ..readyPath = 'verified.apk';
+    addTearDown(c.dispose);
+    final first = c.openPermissionSettings();
+    final second = c.openPermissionSettings();
+    await c.refreshInstallPermission();
+    pending.completeError(StateError('old platform call'));
+    await Future.wait([first, second]);
+    expect(c.phase, AppUpdatePhase.ready);
+    expect(c.failure, isNull);
+    expect(calls, 1);
+  });
+
   test('redirects cannot leave the fixed HTTPS download hosts', () {
     expect(
       isAllowedUpdateDownloadUri(

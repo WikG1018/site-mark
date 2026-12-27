@@ -87,13 +87,21 @@ class _CaptureDetailScreenState extends ConsumerState<CaptureDetailScreen> {
   Future<CaptureFileInfo>? _fileInfoFuture;
   String? _fileInfoKey;
   CaptureMediaService? _fileInfoMediaService;
-  Timer? _clearOriginalsTimer;
+  AppToastHandle? _clearOriginalsNotice;
+  bool _retrying = false;
+  AppDatabase? _streamDatabase;
+  Stream<Project?>? _projectStream;
+  Stream<CaptureRecord?>? _captureStream;
 
   @override
   void didUpdateWidget(covariant CaptureDetailScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.projectId != widget.projectId) _projectStream = null;
     if (oldWidget.projectId != widget.projectId ||
         oldWidget.captureId != widget.captureId) {
+      _captureStream = null;
+      _retrying = false;
+      _clearOriginalsNotice?.dismiss();
       _previewSource = CapturePreviewSource.bestAvailable;
       _invalidateFileInfo();
     }
@@ -101,7 +109,7 @@ class _CaptureDetailScreenState extends ConsumerState<CaptureDetailScreen> {
 
   @override
   void dispose() {
-    _clearOriginalsTimer?.cancel();
+    _clearOriginalsNotice?.dismiss();
     super.dispose();
   }
 
@@ -159,19 +167,27 @@ class _CaptureDetailScreenState extends ConsumerState<CaptureDetailScreen> {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final database = ref.watch(databaseProvider);
+    if (!identical(database, _streamDatabase)) {
+      _streamDatabase = database;
+      _projectStream = null;
+      _captureStream = null;
+      _invalidateFileInfo();
+    }
     final mediaService = ref.watch(captureMediaServiceProvider);
     final outputPaths = ref.watch(captureOutputPathsProvider);
     final querySource = ref.watch(captureQueryRepositoryProvider);
     return StreamBuilder<Project?>(
       key: ValueKey(_projectId),
-      stream: database.watchProjectById(_projectId),
+      stream: _projectStream ??= database
+          .watchProjectById(_projectId)
+          .distinct(),
       builder: (context, projectSnapshot) {
         final projectActive =
             projectSnapshot.data?.lifecycleStatus ==
             ProjectLifecycleStatus.active;
         return StreamBuilder<CaptureRecord?>(
           key: ValueKey(_captureId),
-          stream: database.watchCaptureById(_captureId),
+          stream: _captureStream ??= database.watchCaptureById(_captureId),
           initialData: widget.initialCapture,
           builder: (context, snapshot) {
             final capture = snapshot.data;
@@ -368,8 +384,10 @@ class _CaptureDetailScreenState extends ConsumerState<CaptureDetailScreen> {
                               padding: const EdgeInsets.only(bottom: 12),
                               child: FilledButton.icon(
                                 key: const Key('capture-retry-processing'),
-                                onPressed: _retry,
-                                icon: const Icon(Icons.refresh),
+                                onPressed: _retrying ? null : _retry,
+                                icon: _retrying
+                                    ? const AdaptiveProgressIndicator(size: 18)
+                                    : const Icon(Icons.refresh),
                                 label: Text(strings.retryProcessing),
                               ),
                             ),
@@ -698,30 +716,35 @@ class _CaptureDetailScreenState extends ConsumerState<CaptureDetailScreen> {
       action == CaptureDetailAction.deleteOriginal;
 
   Future<void> _retry() async {
-    await ref.read(captureBackgroundSchedulerProvider).retry(_captureId);
+    if (_retrying) return;
+    final capture = _captureId;
+    final project = _projectId;
+    setState(() => _retrying = true);
+    try {
+      await ref.read(captureBackgroundSchedulerProvider).retry(capture);
+    } catch (_) {
+      if (mounted && _matchesActionScope(project, capture)) {
+        showAppToast(context, AppStrings.of(context).retryProcessingFailed);
+      }
+    } finally {
+      if (_matchesActionScope(project, capture)) {
+        setState(() => _retrying = false);
+      }
+    }
   }
 
   void _deleteOriginal(CaptureRecord capture) {
     final strings = AppStrings.of(context);
-    _clearOriginalsTimer?.cancel();
-    showAppToast(
+    _clearOriginalsNotice = showAppToast(
       context,
       strings.clearOriginalsScheduled(1),
       duration: _clearOriginalsWindow,
       replace: true,
-      action: AppToastAction(
-        label: strings.undo,
-        onPressed: () {
-          _clearOriginalsTimer?.cancel();
-          _clearOriginalsTimer = null;
-          hideAppToast();
-        },
-      ),
+      action: AppToastAction(label: strings.undo),
+      onTimeout: () {
+        if (mounted) unawaited(_executeClearOriginals(capture));
+      },
     );
-    _clearOriginalsTimer = Timer(_clearOriginalsWindow, () {
-      _clearOriginalsTimer = null;
-      _executeClearOriginals(capture);
-    });
   }
 
   Future<void> _executeClearOriginals(CaptureRecord capture) async {
@@ -753,7 +776,7 @@ class _CaptureDetailScreenState extends ConsumerState<CaptureDetailScreen> {
     final strings = AppStrings.of(context);
     final confirmed = await showAppDialog<bool>(
       context: context,
-      title: Text(strings.deleteAll),
+      title: Text(strings.deletePhotoTitle(1)),
       content: Text(strings.confirmDeleteAll(1)),
       actions: [
         AppDialogAction(label: strings.cancel, result: false),

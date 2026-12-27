@@ -114,7 +114,7 @@ void main() {
     expect(find.text('备份与恢复'), findsOneWidget);
     expect(find.text('外观'), findsOneWidget);
     expect(find.text('语言'), findsOneWidget);
-    expect(find.text('储存'), findsOneWidget);
+    expect(find.text('存储空间'), findsOneWidget);
     expect(find.text('定位'), findsOneWidget);
     expect(find.text('完成通知'), findsOneWidget);
     expect(find.text('关于'), findsOneWidget);
@@ -182,13 +182,13 @@ void main() {
 
     expect(find.byKey(const Key('settings-group-data')), findsOneWidget);
     final storageTile = tester.widget<ListTile>(
-      find.ancestor(of: find.text('储存'), matching: find.byType(ListTile)),
+      find.ancestor(of: find.text('存储空间'), matching: find.byType(ListTile)),
     );
-    expect(storageTile.subtitle, isA<ExcludeSemantics>());
+    expect(storageTile.subtitle, isNull);
     final semantics = tester.getSemantics(
-      find.ancestor(of: find.text('储存'), matching: find.byType(ListTile)),
+      find.ancestor(of: find.text('存储空间'), matching: find.byType(ListTile)),
     );
-    expect(semantics.label, contains('储存'));
+    expect(semantics.label, contains('存储空间'));
     expect(semantics.label, isNot(contains('1.0 KB')));
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });

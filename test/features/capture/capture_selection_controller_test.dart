@@ -3,6 +3,23 @@ import 'package:sitemark/data/capture_query_repository.dart';
 import 'package:sitemark/features/capture/capture_selection_controller.dart';
 
 void main() {
+  test(
+    'reading selection reuses one immutable snapshot until the next edit',
+    () {
+      final selection = CaptureSelectionController();
+      addTearDown(selection.dispose);
+      selection.selectAll(List.generate(10000, (index) => 'id-$index'));
+      final previous = selection.selectedIds;
+      expect(identical(previous, selection.selectedIds), isTrue);
+      expect(() => previous.clear(), throwsUnsupportedError);
+      selection.toggle('id-0');
+      expect(previous.length, 10000);
+      expect(selection.selectedIds.length, 9999);
+      selection.exit();
+      expect(selection.selectedIds, isEmpty);
+    },
+  );
+
   test('filter change clears hidden selections', () {
     final controller = CaptureSelectionController()..enter();
     controller.toggle('a');

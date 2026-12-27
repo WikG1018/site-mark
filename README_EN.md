@@ -2,7 +2,7 @@
 
 English | [简体中文](README.md)
 
-> An offline-first watermark camera for engineering site records: Android has a stable release (current source `v1.0.35`, targetSdk 37 / Android 17), the native HarmonyOS NEXT ArkTS version is published alongside it (unsigned HAP), and iOS reuses the same Flutter codebase with iOS 26/27-style UI, background catch-up and dark mode. iOS awaits an Apple Developer account for signed distribution and has no installable package yet. All product lines live on a single branch.
+> An offline-first watermark camera for engineering site records: Android has a stable release (current source `v1.0.36`, targetSdk 37 / Android 17), the native HarmonyOS NEXT ArkTS version is published alongside it (unsigned HAP), and iOS reuses the same Flutter codebase with iOS 26/27-style UI, background catch-up and dark mode. iOS awaits an Apple Developer account for signed distribution and has no installable package yet. All product lines live on a single branch.
 
 [![CI](https://github.com/WikG1018/site-mark/actions/workflows/ci.yml/badge.svg)](https://github.com/WikG1018/site-mark/actions/workflows/ci.yml)
 ![Android 12+](https://img.shields.io/badge/Android-12%2B-3DDC84?logo=android&logoColor=white)
@@ -13,23 +13,23 @@ English | [简体中文](README.md)
 [![Latest](https://img.shields.io/github/v/release/WikG1018/site-mark?label=latest&color=176B55)](https://github.com/WikG1018/site-mark/releases/latest)
 [![HarmonyOS](https://img.shields.io/badge/HarmonyOS-native--v1.0.14-E60012)](https://github.com/WikG1018/site-mark/releases/tag/native-v1.0.14)
 
-**Current source: `v1.0.35`. See [Latest Release](https://github.com/WikG1018/site-mark/releases/latest) for the verified stable download.**
+**Current source: `v1.0.36`. See [Latest Release](https://github.com/WikG1018/site-mark/releases/latest) for the verified stable download.**
 
 **Current HarmonyOS native version: [`native-v1.0.14`](https://github.com/WikG1018/site-mark/releases/tag/native-v1.0.14) (HarmonyOS NEXT, unsigned HAP)**
 
-Requires Android 12 (API 31) or later. `v1.0.35` refines glass navigation and transitions, fixes back navigation and photo swiping, and distinguishes originals from watermarked images. Preview optimizations do not reduce the resolution of saved or exported files. Back up important projects outside the app regularly.
+Requires Android 12 (API 31) or later. `v1.0.36` improves settings, updates, long lists and photo viewing. It also cancels pending original-file cleanup if the undo prompt is replaced. Back up important projects outside the app regularly.
 
 ## Download
 
 ### Stable (Latest, recommended)
 
-The table targets v1.0.35. Until its build and verification finish, use the existing stable assets on the Latest page above.
+The table targets v1.0.36. Until its build and verification finish, use the existing stable assets on the Latest page above.
 
 | Package | Applies to | Download |
 | --- | --- | --- |
-| arm64 | Recommended; almost all recent Android phones | [sitemark-v1.0.35-arm64.apk](https://github.com/WikG1018/site-mark/releases/download/v1.0.35/sitemark-v1.0.35-arm64.apk) |
-| universal | Use when the processor architecture is unknown or arm64 cannot be installed; larger file | [sitemark-v1.0.35-universal.apk](https://github.com/WikG1018/site-mark/releases/download/v1.0.35/sitemark-v1.0.35-universal.apk) |
-| SHA-256 | Verify the integrity of downloaded files | [SHA256SUMS.txt](https://github.com/WikG1018/site-mark/releases/download/v1.0.35/SHA256SUMS.txt) |
+| arm64 | Recommended; almost all recent Android phones | [sitemark-v1.0.36-arm64.apk](https://github.com/WikG1018/site-mark/releases/download/v1.0.36/sitemark-v1.0.36-arm64.apk) |
+| universal | Use when the processor architecture is unknown or arm64 cannot be installed; larger file | [sitemark-v1.0.36-universal.apk](https://github.com/WikG1018/site-mark/releases/download/v1.0.36/sitemark-v1.0.36-universal.apk) |
+| SHA-256 | Verify the integrity of downloaded files | [SHA256SUMS.txt](https://github.com/WikG1018/site-mark/releases/download/v1.0.36/SHA256SUMS.txt) |
 
 ### HarmonyOS native (native-v1.0.14)
 
@@ -68,6 +68,14 @@ Two things remain, both blocked on external inputs: signing and TestFlight distr
 6. After upgrading to `v1.0.32`, use Settings → About → Check for updates to download future versions. The app verifies size, SHA-256, package identity and signing certificate before opening Android's installer. Allow SiteMark as an install source when asked. The installed APK variant is preserved to avoid a lower version code.
 
 ## Recent updates
+
+### v1.0.36: Settings, updates and photo reliability
+
+- The compact home notice links directly to update details. The glass navigation indicator has fewer reflections.
+- Cross-date lists load on demand. Long viewing sessions release distant pages, and bulk selection avoids repeated copies.
+- Replacing an undo prompt cancels the pending cleanup. A failed background registration no longer blocks recovery of other photos.
+
+See the [v1.0.36 release notes](docs/release-v1.0.36.md) (Chinese).
 
 ### v1.0.35: Photo viewing, navigation and motion
 
@@ -324,7 +332,7 @@ The release gates for the current version include:
 
 When HarmonyOS native code is involved, the checks additionally cover the HarmonyOS manifest's minimal permission set and dual-ABI configuration, and run Rust Clippy/tests for the `ohos-native` feature separately. ArkTS tests and HAP packaging need the DevEco Studio SDK and are currently verified in a local DevEco environment.
 
-Official packages are built and signed by GitHub Actions triggered by version tags. `v1.0.35` is the current Android source version; HarmonyOS remains an unsigned debug-build HAP until AGC certificate materials are available. Downloads, Latest status and verification follow the actual assets on the corresponding GitHub Release.
+Official packages are built and signed by GitHub Actions triggered by version tags. `v1.0.36` is the current Android source version; HarmonyOS remains an unsigned debug-build HAP until AGC certificate materials are available. Downloads, Latest status and verification follow the actual assets on the corresponding GitHub Release.
 
 ## Local build
 

@@ -75,10 +75,26 @@ class _ProjectBackupSelectionScreenState
 
   Future<void> _startBackup() async {
     if (_selectedIds.isEmpty || _submitting) return;
+    setState(() => _submitting = true);
+    try {
+      await _prepareBackup();
+    } finally {
+      if (mounted && _submitting) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _prepareBackup() async {
     final strings = AppStrings.of(context);
-    final snapshot = await ProjectBackupPreflightService(
-      ref.read(databaseProvider),
-    ).inspect(_selectedIds.toList(growable: false));
+    final ids = _selectedIds.toList(growable: false);
+    final ProjectBackupSnapshot snapshot;
+    try {
+      snapshot = await ProjectBackupPreflightService(
+        ref.read(databaseProvider),
+      ).inspect(ids);
+    } catch (error) {
+      if (mounted) showAppToast(context, _describeBackupError(strings, error));
+      return;
+    }
     if (!mounted) return;
     if (snapshot.processingCount > 0) {
       await showAppDialog<void>(
@@ -115,28 +131,31 @@ class _ProjectBackupSelectionScreenState
           false;
       if (!allowFailedOmissions || !mounted) return;
     }
-    final includeOriginals = await showAppDialog<bool>(
-      context: context,
-      title: Text(strings.includePrivateOriginals),
-      content: Text(strings.includePrivateOriginalsConsequence),
-      actions: [
-        AppDialogAction(
-          key: const Key('exclude-private-originals'),
-          label: strings.excludePrivateOriginals,
-          result: false,
-        ),
-        AppDialogAction(
-          key: const Key('include-private-originals'),
-          label: strings.includePrivateOriginals,
-          result: true,
-          isDefault: true,
-        ),
-      ],
-    );
+    final includeOriginals = snapshot.originalCount == 0
+        ? false
+        : await showAppDialog<bool>(
+            context: context,
+            title: Text(strings.includePrivateOriginals),
+            content: Text(
+              '${strings.originalsToBackUp(snapshot.originalCount)}\n${strings.includePrivateOriginalsConsequence}',
+            ),
+            actions: [
+              AppDialogAction(
+                key: const Key('exclude-private-originals'),
+                label: strings.excludePrivateOriginals,
+                result: false,
+              ),
+              AppDialogAction(
+                key: const Key('include-private-originals'),
+                label: strings.includePrivateOriginals,
+                result: true,
+                isDefault: true,
+              ),
+            ],
+          );
     if (includeOriginals == null || !mounted) return;
 
-    setState(() => _submitting = true);
-    final initialTotal = _selectedIds.length == 1 ? 1 : _selectedIds.length + 1;
+    final initialTotal = ids.length == 1 ? 1 : ids.length + 1;
     final progress = ValueNotifier<(int, int)>((0, initialTotal));
     // ignore: unawaited_futures
     showDialog<void>(
@@ -182,7 +201,7 @@ class _ProjectBackupSelectionScreenState
                 allowFailedOmissions: allowFailedOmissions,
               );
       result = await export(
-        projectIds: _selectedIds.toList(growable: false),
+        projectIds: ids,
         includeOriginals: includeOriginals,
         onProgress: (completed, total) => progress.value = (completed, total),
         allowFailedOmissions: allowFailedOmissions,

@@ -24,8 +24,8 @@ void main() {
     PackageInfo.setMockInitialValues(
       appName: 'SiteMark',
       packageName: 'io.github.wikg1018.sitemark',
-      version: '1.0.35',
-      buildNumber: '50',
+      version: '1.0.36',
+      buildNumber: '51',
       buildSignature: 'test',
     );
   });
@@ -100,7 +100,7 @@ void main() {
         find.text(locale.languageCode == 'en' ? 'Version' : '版本'),
         findsOneWidget,
       );
-      expect(find.text('1.0.35+50'), findsOneWidget);
+      expect(find.text('1.0.36+51'), findsOneWidget);
       final privacy = find.text(
         locale.languageCode == 'en' ? 'Privacy details' : '隐私说明',
       );
@@ -190,12 +190,12 @@ void main() {
     final lookup = _FakeReleaseLookup(
       outcome: ReleaseCheckOutcome(
         status: ReleaseCheckStatus.updateAvailable,
-        versionLabel: '1.0.36',
-        tag: 'v1.0.36',
+        versionLabel: '1.0.37',
+        tag: 'v1.0.37',
         source: ReleaseSource.official,
         downloads: [
           ReleaseDownload(
-            tag: 'v1.0.36',
+            tag: 'v1.0.37',
             variant: ReleaseApkVariant.universal,
             sizeBytes: 123,
             sha256: 'a' * 64,
@@ -208,12 +208,12 @@ void main() {
       store: store,
       lookup: lookup,
       modes: MemoryReleaseCheckModeStore(),
-      version: () async => '1.0.35',
+      version: () async => '1.0.36',
     );
     addTearDown(automatic.dispose);
     await automatic.checkOnForeground();
     await pumpScreen(tester, lookup: lookup, automatic: automatic);
-    expect(find.text('发现新版本 1.0.36'), findsWidgets);
+    expect(find.text('发现新版本 1.0.37'), findsOneWidget);
     expect(find.text('下载更新'), findsOneWidget);
     expect(
       lookup.checks,
@@ -294,6 +294,9 @@ void main() {
     final lookup = _FakeReleaseLookup();
     final modes = MemoryReleaseCheckModeStore();
     await pumpScreen(tester, lookup: lookup, modeStore: modes);
+    expect(find.text('仅官方'), findsNothing);
+    await tester.tap(find.byKey(const Key('update-source-options')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('仅官方'));
     await tester.pumpAndSettle();
     expect(lookup.checks, 0);

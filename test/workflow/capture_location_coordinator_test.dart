@@ -171,6 +171,25 @@ void main() {
     },
   );
 
+  test('a failed location write does not strand later photos', () async {
+    await seedPendingLocationCapture(id: 'a');
+    await seedPendingLocationCapture(id: 'b');
+    await database.customStatement("""
+      CREATE TRIGGER reject_a BEFORE UPDATE OF location_resolution ON captures
+      WHEN OLD.id = 'a' BEGIN SELECT RAISE(ABORT, 'write failed'); END
+    """);
+    await expectLater(
+      coordinator.reconcilePendingLocations(),
+      throwsA(anything),
+    );
+    expect((await database.captureById('a'))!.locationResolution, 'pending');
+    expect(
+      (await database.captureById('b'))!.locationResolution,
+      'unavailable',
+    );
+    expect(scheduler.enqueuedIds, isEmpty);
+  });
+
   test(
     'reconcilePendingLocations resolves pending rows without enqueuing',
     () async {
