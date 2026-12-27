@@ -47,6 +47,9 @@ abstract final class AppMotion {
 
   static const Duration pageTransition = Duration(milliseconds: 316);
   static const Duration short4 = Duration(milliseconds: 180);
+  static const Duration pressDown = Duration(milliseconds: 110);
+  // Let the update notice move clear during the first 180ms of a tab switch.
+  static const Curve fabReveal = Interval(.55, 1, curve: standard);
   static const Duration scrollChrome = Duration(milliseconds: 400);
   // Unlike the normalized spring, this keeps motion visible across the
   // whole interval instead of spending most of it already at the endpoint.

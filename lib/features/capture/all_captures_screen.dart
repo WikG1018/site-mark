@@ -363,7 +363,6 @@ class _AllCapturesScreenState extends ConsumerState<AllCapturesScreen> {
                 iosBodyPadding: EdgeInsets.zero,
                 body: Builder(
                   builder: (context) => FloatingDockLayout(
-                    animateDock: false,
                     dock: editing
                         ? CaptureBatchActionBar(
                             showSelectionCount: false,

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:sitemark/motion.dart';
 import 'package:sitemark/navigation/scroll_chrome.dart';
+import 'package:sitemark/shared/ui/glass_surface.dart';
 
 /// Standard page scaffold that follows each platform's navigation shape.
 ///
@@ -154,6 +155,8 @@ class AdaptivePageScaffold extends StatelessWidget {
                   actions: actions,
                   bottom: bottom,
                   backgroundColor: appBarColor,
+                  forceMaterialTransparency: true,
+                  flexibleSpace: const GlassToolbarBackdrop(),
                   elevation: 0,
                   scrolledUnderElevation: 0,
                   surfaceTintColor: Colors.transparent,

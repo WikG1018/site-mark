@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sitemark/design_tokens.dart';
 import 'package:sitemark/motion.dart';
+import 'package:sitemark/shared/ui/glass_surface.dart';
 
 /// Segmented selection that follows each platform's control shape.
 ///
@@ -51,8 +52,8 @@ class AdaptiveSegmentedButton<T extends Object> extends StatelessWidget {
               textScaler: MediaQuery.textScalerOf(context),
               maxLines: 1,
             )..layout();
-            // Horizontal padding plus room for the selection checkmark.
-            final width = painter.width + (segment.icon == null ? 40 : 56);
+            // Reserve space even when a label is long or has an icon.
+            final width = painter.width + (segment.icon == null ? 32 : 56);
             if (width > widest) widest = width;
             painter.dispose();
           }
@@ -104,6 +105,7 @@ class AdaptiveSegmentedButton<T extends Object> extends StatelessWidget {
           }
           final control = SegmentedButton<T>(
             selected: selected,
+            showSelectedIcon: !moving,
             segments: segments,
             // Material's control ships without haptics while the iOS branch
             // ticks natively; parity lives here, on real changes only.
@@ -115,6 +117,12 @@ class AdaptiveSegmentedButton<T extends Object> extends StatelessWidget {
             },
             style: moving
                 ? (style ?? const ButtonStyle()).copyWith(
+                    splashFactory: NoSplash.splashFactory,
+                    overlayColor: WidgetStateProperty.resolveWith(
+                      (states) => states.contains(WidgetState.pressed)
+                          ? Colors.transparent
+                          : null,
+                    ),
                     backgroundColor: const WidgetStatePropertyAll(
                       Colors.transparent,
                     ),
@@ -131,7 +139,6 @@ class AdaptiveSegmentedButton<T extends Object> extends StatelessWidget {
                 : style,
           );
           if (moving) {
-            final contrast = MediaQuery.highContrastOf(context);
             final dark = colors.brightness == Brightness.dark;
             const pill = BorderRadius.all(AppRadius.pill);
             return Stack(
@@ -165,23 +172,13 @@ class AdaptiveSegmentedButton<T extends Object> extends StatelessWidget {
                           child: FractionallySizedBox(
                             widthFactor: 1 / segments.length,
                             heightFactor: 1,
-                            child: DecoratedBox(
+                            child: GlassSurface(
                               key: const Key('segment-highlight'),
-                              decoration: BoxDecoration(
-                                color: dark
-                                    ? colors.surfaceContainerHighest
-                                    : colors.surface,
-                                borderRadius: pill,
-                                border: Border.all(
-                                  color: contrast
-                                      ? colors.primary
-                                      : Colors.white.withValues(
-                                          alpha: dark ? .14 : .75,
-                                        ),
-                                  width: contrast ? 1.5 : .65,
-                                ),
-                                boxShadow: AppShadow.segment(context),
-                              ),
+                              style: GlassSurfaceStyle.lens,
+                              borderRadius: pill,
+                              blurSigma: 0,
+                              boxShadow: AppShadow.glassLens(context),
+                              child: const SizedBox.expand(),
                             ),
                           ),
                         ),

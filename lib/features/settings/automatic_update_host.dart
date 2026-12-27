@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:sitemark/design_tokens.dart';
 import 'package:sitemark/domain/release_check.dart';
 import 'package:sitemark/l10n/app_strings.dart';
 import 'package:sitemark/motion.dart';
@@ -135,7 +134,9 @@ class _AutomaticUpdateHostState extends State<AutomaticUpdateHost>
       children: [
         widget.child,
         if (canShow)
-          Positioned(
+          AnimatedPositioned(
+            duration: AppMotion.durationOf(context, AppMotion.short4),
+            curve: AppMotion.standard,
             left: 16,
             right: 16,
             bottom: floatingDockReservedSpaceOf(
@@ -205,11 +206,9 @@ class _UpdateNotice extends StatelessWidget {
     final strings = AppStrings.of(context);
     return Semantics(
       liveRegion: true,
-      child: GlassSurface(
+      child: GlassSurface.floating(
+        context,
         key: const Key('automatic-update-notice'),
-        borderRadius: const BorderRadius.all(AppRadius.xl),
-        boxShadow: AppShadow.chrome(context),
-        opacity: .94,
         child: Material(
           type: MaterialType.transparency,
           child: Padding(

@@ -60,19 +60,11 @@ class AdaptiveFloatingButton extends StatelessWidget {
               child: Icon(icon, size: 24, color: foreground),
             ),
     );
-    final glass = GlassSurface(
-      borderRadius: radius,
-      // Match the root dock: one always-on glass layer keeps the FAB in the
-      // same material family without a per-list-card blur cost, and the same
-      // chrome depth keeps every hover at one altitude.
-      blurOnAndroid: true,
-      style: GlassSurfaceStyle.floating,
-      boxShadow: AppShadow.chrome(context),
-      child: PressScale(
-        // No press haptic: the FAB opens a screen — a navigation hop is not
-        // a semantic action. Haptics stay with the action itself (e.g. the
-        // form's submit tick) so one action reads as exactly one touch.
-        onPressed: onPressed,
+    final glass = PressScale(
+      onPressed: onPressed,
+      child: GlassSurface.floating(
+        context,
+        borderRadius: radius,
         child: content,
       ),
     );

@@ -62,15 +62,6 @@ abstract final class AppShadow {
     ),
   ];
 
-  /// Low elevation for the movable inset segment, below floating chrome.
-  static List<BoxShadow> segment(BuildContext context) => [
-    BoxShadow(
-      color: Theme.of(context).colorScheme.shadow.withValues(alpha: .10),
-      offset: const Offset(0, 1.2),
-      blurRadius: 4,
-    ),
-  ];
-
   /// Soft drop shadow for floating chrome.
   static List<BoxShadow> chrome(BuildContext context) {
     final theme = Theme.of(context);

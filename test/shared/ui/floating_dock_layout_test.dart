@@ -3,6 +3,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sitemark/shared/ui/floating_dock_layout.dart';
 
 void main() {
+  testWidgets('rapid toolbar replacement never stacks interactive glass', (
+    tester,
+  ) async {
+    final taps = <String>[];
+    Widget page(String name) => MaterialApp(
+      home: FloatingDockLayout(
+        dock: TextButton(
+          key: ValueKey(name),
+          onPressed: () => taps.add(name),
+          child: Text(name),
+        ),
+        child: const SizedBox.expand(),
+      ),
+    );
+    await tester.pumpWidget(page('browse'));
+    for (final name in ['select', 'browse', 'select']) {
+      await tester.pumpWidget(page(name));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byType(TextButton), findsOneWidget);
+    }
+    await tester.tap(find.text('select'));
+    expect(taps, ['select']);
+  });
+
   test('root dock uses the compact 68dp height', () {
     expect(floatingDockHeight, 68);
   });

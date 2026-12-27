@@ -1215,6 +1215,75 @@ void main() {
     );
   });
 
+  testWidgets(
+    'detail keeps only an inert frame until a source switch resolves',
+    (tester) async {
+      final record = _record(id: 'photo', status: CaptureStatus.ready);
+      final paths = _FakeOutputPaths();
+      var original = Completer<bool>();
+      var source = CapturePreviewSource.watermarked;
+      var opens = 0;
+      late StateSetter rebuild;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (_, setState) {
+                rebuild = setState;
+                return CaptureImagePreview(
+                  capture: record,
+                  outputPaths: paths,
+                  source: source,
+                  onOpen: () => opens++,
+                  fileExists: (path) =>
+                      path == record.originalPath ? original.future : true,
+                  heroDestination: true,
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('rendered-preview-photo')), findsOneWidget);
+      rebuild(() => source = CapturePreviewSource.original);
+      await tester.pump();
+      expect(find.byKey(const Key('photo-pending')), findsNothing);
+      final previous = find.byKey(const Key('preview-handoff'));
+      expect(previous, findsOneWidget);
+      expect(find.byKey(const Key('capture-image-open-photo')), findsNothing);
+      await tester.tapAt(tester.getCenter(previous));
+      expect(opens, 0);
+      original.complete(false);
+      await tester.pumpAndSettle();
+      expect(previous, findsNothing);
+      expect(find.text('原图缺失'), findsOneWidget);
+      rebuild(() => source = CapturePreviewSource.watermarked);
+      await tester.pumpAndSettle();
+      original = Completer<bool>();
+      rebuild(() => source = CapturePreviewSource.original);
+      await tester.pump();
+      expect(previous, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(previous, findsNothing);
+      expect(find.byKey(const Key('photo-pending')), findsOneWidget);
+      rebuild(() => source = CapturePreviewSource.watermarked);
+      await tester.pumpAndSettle();
+      original.complete(true);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('original-preview-photo')), findsNothing);
+      expect(find.byKey(const Key('rendered-preview-photo')), findsOneWidget);
+    },
+  );
+
   testWidgets('a failed explicit lookup retires the previous handoff', (
     tester,
   ) async {

@@ -134,6 +134,31 @@ void main() {
 
   for (final direction in TextDirection.values) {
     testWidgets(
+      'single move from an unselected slot follows the finger in $direction',
+      (tester) async {
+        final selections = <int>[];
+        await tester.pumpWidget(
+          buildDock(0, selections.add, direction: direction),
+        );
+        final middle = tester.getCenter(
+          find.byKey(const Key('root-destination-records')),
+        );
+        final last = tester.getCenter(
+          find.byKey(const Key('root-destination-settings')),
+        );
+        final finger = await tester.startGesture(middle);
+        await finger.moveTo(last);
+        await tester.pump();
+        expect(selections, isEmpty);
+        final lens = find.byKey(const Key('root-dock-glass-indicator'));
+        expect((tester.getCenter(lens).dx - last.dx).abs(), lessThan(12));
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(selections, [2]);
+      },
+    );
+
+    testWidgets(
       'lens follows horizontal drag before committing in $direction',
       (tester) async {
         var selected = 0;

@@ -112,7 +112,7 @@ Flutter iOS 默认弹簧族（mass 0.5 / stiffness 100–140），三档阻尼�
 ## 5. 玻璃材质（★，`lib/shared/ui/glass_surface.dart`）
 
 **集中配方 `GlassChrome`**：标准材质 opacity **0.58** / blurSigma **20** 保持不变。
-页面不得复制配方；Dock 通过 `GlassSurfaceStyle.navigation/lens` 使用下述明确角色，悬浮拍摄按钮和批量栏用 `floating`，固定内容用 `content`（实底、无模糊），普通提示仍为 `standard`。
+导航与多选栏共用 `GlassDockShell`（同宽高、圆角和底边），分段选中态与导航共用无色 `lens`。拍摄与新建按钮、更新提醒和短提示用 `GlassSurface.floating`，固定内容用 `content`（实底、无模糊）。下表仅为 `standard` 的默认值。
 
 | 层 | 说明 |
 | --- | --- |
@@ -122,16 +122,16 @@ Flutter iOS 默认弹簧族（mass 0.5 / stiffness 100–140），三档阻尼�
 | 描边 | 内描边 |
 | overlay | 极低透明 `BlendMode.overlay`（可关） |
 
-**Android 性能红线**：`BackdropFilter` 是每帧 saveLayer。列表卡片禁用实时 blur（`blurOnAndroid: false` 默认）；仅常驻 chrome（dock 等）可 `blurOnAndroid: true`。v1.0.20 掉帧教训。
+**Android 性能红线**：`BackdropFilter` 是每帧 saveLayer。列表卡片禁用实时 blur（`blurOnAndroid: false` 默认）；只在悬浮控件和有内容滚过的顶栏区域使用实时模糊。v1.0.20 掉帧教训。
 
 **reduce-motion**：关 live blur，保留同色填充与描边；调用方不得依赖 blur 做内容对比度。
 
 ### 5.1 无色玻璃灵动指示器（2026-10-23，v1.0.33）
 
 - 用户明确要求无色玻璃，不使用淡绿色或主题主色填充指示器。
-- 外壳中性冷白/炭灰，浅色填充 0.89、深色 0.875；只有外壳使用一次 σ20 背景模糊。
+- 外壳中性冷白/炭灰，浅色填充 0.90、深色 0.88；只有外壳使用一次 σ20 背景模糊。
 - 透镜使用中性半透明填充、一道随手势偏移的细边光和轻微接触影。内部亮度由上到下自然减弱，不叠加内圈、侧面折射或局部光斑，也不增加第二次模糊或 overlay 混合层。
-- 指示器使用 `dockTravel` / `dockGlide`，页面保留 `rootSwitch` / `emphasized`；形变包络由 `AppMotion.dockLensDeformation` 提供，移动时横向拉伸、纵向轻压，结束恢复精确静态尺寸。
+- 指示器使用 `dockTravel` / `dockGlide`，页面使用 `rootSwitch` / `dockGlide`；形变包络由 `AppMotion.dockLensDeformation` 提供，移动时横向拉伸、纵向轻压，结束恢复精确静态尺寸。
 - 快速反向切换同时继承当前位置与形变；横向拖动指示器时跟手，松手归位并切换一次，取消不导航。按压当前项轻微压扁，取消后复原。不改变页面状态生命周期；可选 FAB 增删不能重建 Dock 状态。
 - 减少动画：立即定位、无形变、关闭模糊；高对比度：关闭模糊，使用不透明中性表面。文字对比度覆盖黑/白背景和深浅主题。
 - 此处是 Flutter 自绘玻璃观感，不宣称调用了 iOS 系统 Liquid Glass 或实现物理折射；真机流畅度需单独验证。

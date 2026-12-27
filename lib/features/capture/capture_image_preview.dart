@@ -66,6 +66,8 @@ class CaptureImagePreview extends StatefulWidget {
 class _CaptureImagePreviewState extends State<CaptureImagePreview> {
   late Future<_PreviewResolution> _resolution;
   _PreviewResolution? _handoffResolution;
+  String? _switchFrame;
+  Timer? _switchTimeout;
   int _resolutionGeneration = 0;
 
   @override
@@ -81,6 +83,36 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
     final captureChanged = oldWidget.capture.id != widget.capture.id;
     final handoffChanged =
         oldWidget.initialImagePath != widget.initialImagePath;
+    final refresh = handoffChanged || _resolutionInputsChanged(oldWidget);
+    if (refresh) {
+      // A previous frame is visual-only. It must never become the result
+      // of an explicit lookup, or survive record changes or deletion.
+      final samePhoto =
+          !captureChanged &&
+          !handoffChanged &&
+          oldWidget.capture.originalPath == widget.capture.originalPath &&
+          oldWidget.capture.publishedUri == widget.capture.publishedUri &&
+          oldWidget.capture.status == CaptureStatus.ready &&
+          widget.capture.status == CaptureStatus.ready &&
+          widget.capture.originalDeletedAt == null &&
+          oldWidget.outputPaths == widget.outputPaths;
+      _switchTimeout?.cancel();
+      _switchFrame =
+          samePhoto &&
+              widget.heroDestination &&
+              !widget.thumbnail &&
+              oldWidget.source != widget.source
+          ? _handoffResolution?.path ?? _switchFrame
+          : null;
+      // Never present stale pixels as a result on a slow or stalled read.
+      if (_switchFrame != null) {
+        _switchTimeout = Timer(AppMotion.medium2, () {
+          if (mounted && _switchFrame != null) {
+            setState(() => _switchFrame = null);
+          }
+        });
+      }
+    }
     if (captureChanged) {
       _handoffResolution = _handoffForPath(widget.initialImagePath);
     } else if (handoffChanged && widget.initialImagePath != null) {
@@ -89,9 +121,15 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
     if (!_canHandOff(_handoffResolution?.path)) {
       _handoffResolution = null;
     }
-    if (_resolutionInputsChanged(oldWidget) || handoffChanged) {
+    if (refresh) {
       _resolution = _startResolution();
     }
+  }
+
+  @override
+  void dispose() {
+    _switchTimeout?.cancel();
+    super.dispose();
   }
 
   bool _canHandOff(String? path) {
@@ -214,6 +252,7 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
       _handoffResolution = resolution.kind == _PreviewResolutionKind.image
           ? resolution
           : null;
+      if (_handoffResolution == null) _switchFrame = null;
       widget.onImageResolved?.call(resolution.path);
     }
     return resolution;
@@ -229,6 +268,9 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
             ? snapshot.data
             : _handoffResolution;
         if (resolution == null) {
+          if (_switchFrame case final path?) {
+            return _switchBackdrop(context, path);
+          }
           // A pending lookup is neither a missing file nor a failed capture.
           // Do not let the old row cross-fade into a newly bound capture.
           return Container(
@@ -309,6 +351,15 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
     }
   }
 
+  Widget _switchBackdrop(BuildContext context, String path) => ExcludeSemantics(
+    key: const Key('preview-handoff'),
+    child: Image(
+      image: CapturePhotoHero.flightProvider(context, path),
+      fit: widget.fit ?? BoxFit.contain,
+      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+    ),
+  );
+
   Widget _image(
     BuildContext context, {
     required String path,
@@ -337,11 +388,17 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
             widget.heroDestination &&
             widget.heroTag != null &&
             widget.initialImagePath == path;
+        final switchingFrom = _switchFrame;
         final image = Image(
           image: provider,
           fit: widget.fit ?? (widget.thumbnail ? BoxFit.cover : BoxFit.contain),
           gaplessPlayback: widget.heroTag != null || widget.heroDestination,
-          frameBuilder: handoff
+          frameBuilder: switchingFrom != null
+              ? (context, child, frame, synchronous) =>
+                    frame != null || synchronous
+                    ? child
+                    : _switchBackdrop(context, switchingFrom)
+              : handoff
               ? CapturePhotoHero.whileDecoding(
                   CapturePhotoHero.thumbnailProvider(context, path),
                 )

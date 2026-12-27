@@ -571,12 +571,24 @@ void main() {
       }
 
       final before = materialColor();
+      final frost = find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byType(BackdropFilter),
+      );
+      expect(frost, findsNothing);
       await tester.drag(
         find.byKey(const Key('probe-list')),
         const Offset(0, -120),
       );
       await tester.pumpAndSettle();
       expect(materialColor(), before);
+      expect(frost, findsOneWidget);
+      await tester.drag(
+        find.byKey(const Key('probe-list')),
+        const Offset(0, 1400),
+      );
+      await tester.pumpAndSettle();
+      expect(frost, findsNothing);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }

@@ -352,6 +352,25 @@ void main() {
       // Interrupt with 2→1 (reverse direction) before the first animation
       // finishes.
       await tester.pumpWidget(buildBranchContainer(1));
+      final layers = find
+          .byWidgetPredicate(
+            (w) =>
+                w is Offstage &&
+                !w.offstage &&
+                [
+                  for (var i = 0; i < 3; i++) Key('root-branch-offstage-$i'),
+                ].contains(w.key),
+          )
+          .evaluate()
+          .map((e) => e.widget.key)
+          .toList();
+      expect(layers, hasLength(3));
+      expect(
+        layers.indexOf(const Key('root-branch-offstage-1')),
+        lessThan(layers.indexOf(const Key('root-branch-offstage-0'))),
+        reason:
+            'The new page cannot cover the still-visible old page at interruption.',
+      );
       // Pump one frame so the new animation segment is sampled mid-flight
       // (direction assertions are only meaningful while pages are still
       // transitioning — after pumpAndSettle, exited pages are offstaged and
@@ -716,10 +735,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('root-dock')), findsOneWidget);
 
+      final frame = tester.getRect(find.byKey(const Key('root-dock-surface')));
       await tester.tap(find.byKey(const Key('edit-captures')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('root-dock')), findsNothing);
       expect(find.byKey(const Key('batch-action-bar')), findsOneWidget);
+      expect(
+        tester.getRect(find.byKey(const Key('glass-navigation-fill'))),
+        frame,
+      );
 
       await tester.tap(find.byKey(const Key('edit-captures')));
       await tester.pumpAndSettle();
