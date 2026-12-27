@@ -1,4 +1,4 @@
-import 'dart:ui';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -18,8 +18,75 @@ class GlassChrome {
   /// background into a single wash.
   static const double blurSigma = 20;
 
-  static const double navigationLightOpacity = .89;
-  static const double navigationDarkOpacity = .875;
+  static const double navigationLightOpacity = .90;
+  static const double navigationDarkOpacity = .88;
+  static double floatingOpacity(Brightness brightness) =>
+      brightness == Brightness.dark
+      ? navigationDarkOpacity
+      : navigationLightOpacity;
+}
+
+/// Attached chrome has no floating rim or shadow. Keep the status bar
+/// opaque and sample a single clipped strip only when a list is underneath.
+class GlassToolbarBackdrop extends StatefulWidget {
+  const GlassToolbarBackdrop({super.key});
+
+  @override
+  State<GlassToolbarBackdrop> createState() => _GlassToolbarBackdropState();
+}
+
+class _GlassToolbarBackdropState extends State<GlassToolbarBackdrop> {
+  ScrollNotificationObserverState? _observer;
+  bool _under = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = ScrollNotificationObserver.maybeOf(context);
+    if (identical(_observer, next)) return;
+    _observer?.removeListener(_onScroll);
+    _observer = next;
+    _observer?.addListener(_onScroll);
+  }
+
+  void _onScroll(ScrollNotification event) {
+    if (event.depth != 0 || event.metrics.axis != Axis.vertical) return;
+    final metrics = event.metrics;
+    final under = metrics.axisDirection == AxisDirection.up
+        ? metrics.extentAfter > 0
+        : metrics.extentBefore > 0;
+    if (under != _under) setState(() => _under = under);
+  }
+
+  @override
+  void dispose() {
+    _observer?.removeListener(_onScroll);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.scaffoldBackgroundColor;
+    if (!_under ||
+        MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.highContrastOf(context)) {
+      return ColoredBox(color: color);
+    }
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(
+          sigmaX: GlassChrome.blurSigma,
+          sigmaY: GlassChrome.blurSigma,
+        ),
+        child: ColoredBox(
+          color: color.withValues(
+            alpha: GlassChrome.floatingOpacity(theme.brightness),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Static content has no backdrop. Navigation, FAB and batch controls have
@@ -48,6 +115,21 @@ class GlassSurface extends StatelessWidget {
     this.style = GlassSurfaceStyle.standard,
     this.lightDirection = 0,
   });
+
+  /// One shared recipe for controls that sit directly above page content.
+  factory GlassSurface.floating(
+    BuildContext context, {
+    Key? key,
+    BorderRadius borderRadius = const BorderRadius.all(AppRadius.xl),
+    required Widget child,
+  }) => GlassSurface(
+    key: key,
+    style: GlassSurfaceStyle.floating,
+    borderRadius: borderRadius,
+    blurOnAndroid: true,
+    boxShadow: AppShadow.chrome(context),
+    child: child,
+  );
 
   final Widget child;
   final BorderRadius borderRadius;
@@ -102,12 +184,8 @@ class GlassSurface extends StatelessWidget {
             ? (isDark ? const Color(0xff46505b) : Colors.white)
             : (isDark ? const Color(0x20ffffff) : const Color(0xb8ffffff)),
       GlassSurfaceStyle.navigation || GlassSurfaceStyle.floating =>
-        (isDark ? const Color(0xff20252b) : const Color(0xfff9fbfd)).withValues(
-          alpha: solid
-              ? 1
-              : isDark
-              ? GlassChrome.navigationDarkOpacity
-              : GlassChrome.navigationLightOpacity,
+        (isDark ? const Color(0xff20252b) : const Color(0xfff5f7fa)).withValues(
+          alpha: solid ? 1 : GlassChrome.floatingOpacity(scheme.brightness),
         ),
     };
     final dx = lightDirection.clamp(-1.0, 1.0);
@@ -134,20 +212,12 @@ class GlassSurface extends StatelessWidget {
                         : LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            colors: isDark
-                                ? [
-                                    white(.04),
-                                    white(.012),
-                                    shade(.018),
-                                    white(.012),
-                                  ]
-                                : [
-                                    white(.39),
-                                    white(.012),
-                                    shade(.009),
-                                    white(.05),
-                                  ],
-                            stops: const [0, .29, .74, 1],
+                            colors: [
+                              white(isDark ? .055 : .40),
+                              white(isDark ? .012 : .10),
+                              shade(isDark ? .045 : .014),
+                            ],
+                            stops: const [0, .5, 1],
                           ),
                   ),
                 ),
@@ -193,7 +263,7 @@ class GlassSurface extends StatelessWidget {
     );
     if (blur) {
       content = BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+        filter: ui.ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
         child: content,
       );
     }
@@ -228,28 +298,9 @@ class _GlassEdge extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final rect = Offset.zero & size;
-    final path = radius.toRRect(rect);
+    final path = radius.toRRect(rect).scaleRadii();
     Color w(double a) => Colors.white.withValues(alpha: a);
     Color k(double a) => const Color(0xff0e1a2c).withValues(alpha: a);
-    void rim(
-      double inset,
-      double width,
-      List<Color> colors,
-      List<double> stops, [
-      double shift = 0,
-    ]) {
-      final p = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = width
-        ..shader = LinearGradient(
-          begin: Alignment(-.17 + shift, -1),
-          end: Alignment(.17 - shift, 1),
-          stops: stops,
-          colors: colors,
-        ).createShader(rect);
-      canvas.drawRRect(path.deflate(inset + width / 2), p);
-    }
-
     if (solid) {
       final c = dark ? w(hc ? .69 : .085) : k(hc ? .56 : .095);
       canvas.drawRRect(
@@ -261,37 +312,28 @@ class _GlassEdge extends CustomPainter {
       );
       return;
     }
-    if (lens) {
-      rim(
-        0,
-        .85,
-        [w(dark ? .34 : .96), w(dark ? .10 : .52), k(dark ? .16 : .075)],
-        const [0, .52, 1],
-        pos * .42,
-      );
-      return;
-    }
-    rim(
-      0,
-      .78,
-      [
-        w(dark ? .44 : .99),
-        w(dark ? .125 : .48),
-        k(dark ? .45 : .19),
-        w(dark ? .25 : .74),
-      ],
-      const [0, .32, .77, 1],
-    );
-    rim(
-      .8,
-      .7,
-      [
-        w(dark ? .16 : .88),
-        k(dark ? .12 : .08),
-        w(dark ? .06 : .67),
-        w(dark ? .23 : .96),
-      ],
-      const [0, .37, .73, 1],
+    // Bias the reflection by height, not width. An identical angled
+    // gradient on a 5:1 capsule and a circle otherwise reads as two
+    // different light sources. Both surfaces get just one fine rim.
+    final tilt = lens ? pos * .22 : -.08;
+    final center = rect.center;
+    final axis = Offset(tilt, 1) * (size.height * .5);
+    final width = lens ? .85 : .78;
+    canvas.drawRRect(
+      path.deflate(width / 2),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..shader = ui.Gradient.linear(
+          center - axis,
+          center + axis,
+          [
+            w(dark ? .31 : .98),
+            w(dark ? .105 : .46),
+            dark ? w(.075) : k(lens ? .075 : .09),
+          ],
+          const [0, .54, 1],
+        ),
     );
   }
 
@@ -303,6 +345,38 @@ class _GlassEdge extends CustomPainter {
       old.hc != hc ||
       old.solid != solid ||
       old.lens != lens;
+}
+
+/// Browse and select share *the same bounds*, including on wide devices.
+class GlassDockShell extends StatelessWidget {
+  const GlassDockShell({super.key, this.surfaceKey, required this.child});
+  final Key? surfaceKey;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      AppDock.outerInset,
+      0,
+      AppDock.outerInset,
+      AppDock.bottomInset,
+    ),
+    child: Align(
+      alignment: Alignment.center,
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: AppDock.maxWidth),
+        child: GlassSurface(
+          key: surfaceKey,
+          style: GlassSurfaceStyle.navigation,
+          borderRadius: AppDock.radius,
+          blurOnAndroid: true,
+          boxShadow: AppShadow.navigation(context),
+          child: SizedBox(height: AppDock.height, child: child),
+        ),
+      ),
+    ),
+  );
 }
 
 class GlassCard extends StatelessWidget {

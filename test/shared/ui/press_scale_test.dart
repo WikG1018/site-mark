@@ -28,6 +28,37 @@ double pressScale(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets(
+    'turning reduced motion on during press never leaves a shrunken control',
+    (tester) async {
+      Widget app(bool reduce) => MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduce),
+          child: Scaffold(
+            body: PressScale(
+              onPressed: () {},
+              child: const SizedBox(
+                key: Key('press-me'),
+                width: 80,
+                height: 80,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(app(false));
+      final touch = await tester.startGesture(
+        tester.getCenter(find.byType(PressScale)),
+      );
+      await tester.pumpAndSettle();
+      expect(pressScale(tester), lessThan(1));
+      await tester.pumpWidget(app(true));
+      await touch.cancel();
+      await tester.pumpAndSettle();
+      expect(pressScale(tester), 1);
+    },
+  );
+
   testWidgets('scales down while pressed and springs back on release', (
     tester,
   ) async {

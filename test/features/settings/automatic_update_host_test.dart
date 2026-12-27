@@ -32,6 +32,7 @@ void main() {
     double textScale = 1,
     Locale locale = const Locale('zh'),
     bool withFab = false,
+    bool settle = true,
   }) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpWidget(
@@ -70,8 +71,26 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'a live reminder yields to the FAB without teleporting on tab change',
+    (tester) async {
+      await pump(tester);
+      final notice = find.byKey(const Key('automatic-update-notice'));
+      final start = tester.getBottomLeft(notice).dy;
+      await pump(tester, withFab: true, settle: false);
+      expect(tester.getBottomLeft(notice).dy, start);
+      await tester.pump(const Duration(milliseconds: 70));
+      final mid = tester.getBottomLeft(notice).dy;
+      expect(mid, lessThan(start));
+      await pump(tester, withFab: false, settle: false);
+      expect(tester.getBottomLeft(notice).dy, closeTo(mid, .1));
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(notice).dy, start);
+    },
+  );
 
   testWidgets('defers while nested and offers an explicit update action', (
     tester,
@@ -107,6 +126,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, withFab: true);
+    expect(find.byKey(const Key('glass-floating-fill')), findsOneWidget);
     final notice = tester.getRect(
       find.byKey(const Key('automatic-update-notice')),
     );

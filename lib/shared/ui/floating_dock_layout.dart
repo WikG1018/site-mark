@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:sitemark/design_tokens.dart';
 import 'package:sitemark/motion.dart';
 import 'package:sitemark/navigation/scroll_chrome.dart';
 
 const double floatingDockHorizontalInset = 14;
 const double floatingDockBottomInset = 12;
-const double floatingDockHeight = 68;
+const double floatingDockHeight = AppDock.height + AppDock.bottomInset;
 const double floatingDockReservedSpace = 100;
 const double floatingDockFabReservedSpace = 164;
 
@@ -29,6 +30,7 @@ class FloatingDockLayout extends StatelessWidget {
     this.dock,
     this.floatingActionButton,
     this.animateDock = true,
+    this.followScroll = true,
     this.dockKey = const Key('floating-dock-slot'),
   });
 
@@ -36,39 +38,56 @@ class FloatingDockLayout extends StatelessWidget {
   final Widget? dock;
   final Widget? floatingActionButton;
   final bool animateDock;
+  final bool followScroll;
   final Key dockKey;
 
   @override
   Widget build(BuildContext context) {
     final bottomSafeArea = MediaQuery.paddingOf(context).bottom;
     final duration = animateDock
-        ? AppMotion.durationOf(context, AppMotion.medium4)
+        ? AppMotion.durationOf(context, AppMotion.short4)
         : Duration.zero;
-    final chromeVisible = ScrollChromeScope.visibleOf(context);
+    final chromeVisible = !followScroll || ScrollChromeScope.visibleOf(context);
     final chromeDuration = scrollChromeAnimationOf(context);
     return Stack(
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(child: child),
-        if (floatingActionButton case final action?)
-          Positioned(
-            key: const ValueKey('floating-action-position'),
-            right: 16,
-            bottom:
-                bottomSafeArea +
-                floatingDockBottomInset +
-                floatingDockHeight +
-                12,
-            child: _slideChrome(
-              visible: chromeVisible,
-              duration: chromeDuration,
-              hiddenOffset: Offset(
-                0,
-                1 + (bottomSafeArea + floatingDockReservedSpace) / 48,
+        Positioned(
+          key: const ValueKey('floating-action-position'),
+          right: 16,
+          bottom:
+              bottomSafeArea +
+              floatingDockBottomInset +
+              floatingDockHeight +
+              12,
+          child: _slideChrome(
+            visible: chromeVisible,
+            duration: chromeDuration,
+            hiddenOffset: Offset(
+              0,
+              1 + (bottomSafeArea + floatingDockReservedSpace) / 48,
+            ),
+            child: AnimatedSwitcher(
+              duration: AppMotion.durationOf(context, AppMotion.rootSwitch),
+              switchInCurve: AppMotion.fabReveal,
+              layoutBuilder: (current, _) => current ?? const SizedBox.shrink(),
+              transitionBuilder: (button, animation) => AnimatedBuilder(
+                animation: animation,
+                child: FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(
+                    scale: Tween(begin: .90, end: 1.0).animate(animation),
+                    child: button,
+                  ),
+                ),
+                builder: (context, child) =>
+                    IgnorePointer(ignoring: animation.value == 0, child: child),
               ),
-              child: action,
+              child: floatingActionButton,
             ),
           ),
+        ),
         Positioned(
           // The optional FAB must not shift this subtree's identity. Losing
           // the Dock State on a tab switch discards its in-flight lens.
@@ -83,24 +102,19 @@ class FloatingDockLayout extends StatelessWidget {
             child: AnimatedSwitcher(
               key: dockKey,
               duration: duration,
-              switchInCurve: AppMotion.springSlideRise,
+              switchInCurve: AppMotion.standard,
               switchOutCurve: AppMotion.emphasizedAccelerate,
-              // An outgoing child retains the duration it was created with.
-              // Explicitly omit it for immediate replacements/nested routes;
-              // otherwise the home Dock lingers over project details.
-              layoutBuilder: (current, previous) => Stack(
-                alignment: Alignment.center,
-                children: [if (animateDock) ...previous, ?current],
-              ),
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, .12),
-                    end: Offset.zero,
-                  ).animate(animation),
-                  child: child,
-                ),
+              // A departing glass layer must not blur, receive input or
+              // announce actions behind its replacement, even for one frame.
+              layoutBuilder: (current, _) => current ?? const SizedBox.shrink(),
+              // Keep frosted glass opaque through the hand-off. Fading
+              // the backdrop itself exposes unblurred text for a frame.
+              transitionBuilder: (child, animation) => SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, .045),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
               ),
               child: dock == null
                   ? const SizedBox.shrink(key: ValueKey('floating-dock-empty'))

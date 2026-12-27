@@ -96,7 +96,7 @@ class RootNavigationScaffold extends ConsumerWidget {
               },
               child: Scaffold(
                 body: FloatingDockLayout(
-                  animateDock: showRootNavigation && path != '/records',
+                  animateDock: showRootNavigation,
                   dock: showRootNavigation && !hideForSelection
                       ? RootNavigationDock(
                           key: const Key('root-dock'),
@@ -261,6 +261,7 @@ class _RootBranchContainerState extends State<RootBranchContainer>
   late int _fromIndex;
   late int _currentIndex;
   bool _disableAnimations = false;
+  late List<int> _paintOrder;
 
   /// Active branch page tweens during a transition: [index] -> (start, end)
   /// screen-width-fraction offsets. Planned by [planTweens]; the current page
@@ -273,6 +274,7 @@ class _RootBranchContainerState extends State<RootBranchContainer>
   void initState() {
     super.initState();
     _fromIndex = _currentIndex = widget.currentIndex;
+    _paintOrder = List.generate(widget.children.length, (i) => i);
     _controller = AnimationController(
       vsync: this,
       duration: AppMotion.rootSwitch,
@@ -292,6 +294,9 @@ class _RootBranchContainerState extends State<RootBranchContainer>
   @override
   void didUpdateWidget(covariant RootBranchContainer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (_paintOrder.length != widget.children.length) {
+      _paintOrder = List.generate(widget.children.length, (i) => i);
+    }
     if (widget.currentIndex == _currentIndex) return;
     if (_disableAnimations) {
       _fromIndex = _currentIndex;
@@ -301,6 +306,14 @@ class _RootBranchContainerState extends State<RootBranchContainer>
       return;
     }
     final interrupted = _controller.isAnimating && _controller.value < 1;
+    // In a 0 → 2 → 1 reversal the new page starts in the same rectangle
+    // as 0. Keep both visible pages in their previous paint order and
+    // reveal 1 *behind* them instead of replacing 0 on the interrupt frame.
+    if (interrupted && !_activeTweens.containsKey(widget.currentIndex)) {
+      _paintOrder
+        ..remove(widget.currentIndex)
+        ..insert(0, widget.currentIndex);
+    }
     _activeTweens = RootBranchContainer.planTweens(
       previous: _activeTweens,
       currentIndex: _currentIndex,
@@ -341,7 +354,7 @@ class _RootBranchContainerState extends State<RootBranchContainer>
           return Stack(
             fit: StackFit.expand,
             children: [
-              for (final (index, branchChild) in branches.indexed)
+              for (final index in _paintOrder)
                 Offstage(
                   key: Key('root-branch-offstage-$index'),
                   offstage:
@@ -362,11 +375,11 @@ class _RootBranchContainerState extends State<RootBranchContainer>
                           enabled: index == _currentIndex,
                           child: TickerMode(
                             enabled: index == _currentIndex,
-                            child: IgnorePointer(
-                              ignoring: index != _currentIndex,
+                            child: AbsorbPointer(
+                              absorbing: index != _currentIndex,
                               child: ExcludeSemantics(
                                 excluding: index != _currentIndex,
-                                child: branchChild,
+                                child: branches[index],
                               ),
                             ),
                           ),

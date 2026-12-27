@@ -135,7 +135,7 @@ void main() {
         await shot('00a-update-details');
         expect(find.byType(AboutSectionScreen), findsOneWidget);
         expect(find.byKey(const Key('download-update')), findsOneWidget);
-        expect(find.textContaining('1.0.37'), findsWidgets);
+        expect(find.textContaining('1.0.38'), findsWidgets);
         expect(notice, findsNothing);
         await tester.tap(find.byTooltip('返回').first);
         await tester.pumpAndSettle();
@@ -202,7 +202,7 @@ void main() {
         tester.element(find.byType(AboutSectionScreen)),
       ).read(appUpdateControllerProvider);
       updates.download = ReleaseDownload(
-        tag: 'v1.0.37',
+        tag: 'v1.0.38',
         variant: ReleaseApkVariant.universal,
         sizeBytes: 80000000,
         sha256: 'a' * 64,
@@ -217,7 +217,7 @@ void main() {
         ReleaseCheckOutcome(
           status: ReleaseCheckStatus.updateAvailable,
           tag: updates.download!.tag,
-          versionLabel: '1.0.37',
+          versionLabel: '1.0.38',
           source: ReleaseSource.official,
           downloads: [updates.download!],
         ),
@@ -308,12 +308,12 @@ class _AuditLookup implements ReleaseLookup {
     required ReleaseCheckMode mode,
   }) async => ReleaseCheckOutcome(
     status: ReleaseCheckStatus.updateAvailable,
-    tag: 'v1.0.37',
-    versionLabel: '1.0.37',
+    tag: 'v1.0.38',
+    versionLabel: '1.0.38',
     source: ReleaseSource.official,
     downloads: [
       ReleaseDownload(
-        tag: 'v1.0.37',
+        tag: 'v1.0.38',
         variant: ReleaseApkVariant.universal,
         sizeBytes: 80000000,
         sha256: 'a' * 64,

@@ -1,6 +1,6 @@
 # SiteMark 当前产品边界与总体架构
 
-> 状态：Android v1.0.36（设置与更新、照片列表和后台处理稳定性）；HarmonyOS NEXT 原生 native-v1.0.14；iOS Flutter 复用（签名待补）
+> 状态：Android v1.0.37（统一玻璃控件、导航手势与照片切换）；HarmonyOS NEXT 原生 native-v1.0.14；iOS Flutter 复用（签名待补）
 > 本轮不改变鸿蒙界面及安装方式，iOS 仍无可分发安装包；安装包状态以对应 GitHub Release 为准。
 > 本文描述已落地的产品边界；阶段性计划保留在 `docs/superpowers/` 供追溯。
 > 前台自动更新提醒见 D-028；本版 Dock 手势、滚动收放和照片转场见 D-029。发布状态以 GitHub Release 为准。

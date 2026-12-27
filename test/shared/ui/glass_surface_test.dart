@@ -2,9 +2,33 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitemark/shared/ui/adaptive_floating_button.dart';
 import 'package:sitemark/shared/ui/glass_surface.dart';
 
 void main() {
+  testWidgets('press and cancel move the floating glass, not just the icon', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: AdaptiveFloatingButton(icon: Icons.add, onPressed: () {}),
+        ),
+      ),
+    );
+    final surface = find.byKey(const Key('glass-floating-fill'));
+    double span() =>
+        (tester.getTopRight(surface) - tester.getTopLeft(surface)).dx;
+    final width = span();
+    final touch = await tester.startGesture(tester.getCenter(surface));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(span(), lessThan(width));
+    await touch.cancel();
+    await tester.pumpAndSettle();
+    expect(span(), closeTo(width, .01));
+  });
+
   testWidgets('glass card never uses a live backdrop blur', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

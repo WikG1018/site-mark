@@ -206,6 +206,10 @@ void main() {
         .height;
 
     await tester.tap(find.byKey(const Key('edit-captures')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byKey(const ValueKey('capture-fab')), findsNothing);
+    expect(find.byKey(const Key('batch-action-bar')), findsOneWidget);
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('batch-action-bar')), findsOneWidget);

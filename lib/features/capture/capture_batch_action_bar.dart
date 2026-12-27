@@ -8,7 +8,6 @@ import 'package:sitemark/l10n/app_strings.dart';
 import 'package:sitemark/shared/ui/adaptive_toast.dart';
 import 'package:sitemark/platform/platform_services.dart';
 import 'package:sitemark/shared/ui/adaptive_dialog.dart';
-import 'package:sitemark/shared/ui/floating_dock_layout.dart';
 import 'package:sitemark/shared/ui/glass_surface.dart';
 import 'package:sitemark/workflow/capture_media_service.dart';
 import 'package:sitemark/workflow/project_export_service.dart';
@@ -274,96 +273,81 @@ class _CaptureBatchActionBarState extends State<CaptureBatchActionBar> {
         final ready = widget.controller.allSelectedReady;
         final selectedLabel = strings.selectedCount(ids.length);
         final useCountOnly = MediaQuery.textScalerOf(context).scale(14) > 22;
-        return GlassSurface(
+        return GlassDockShell(
           key: const Key('batch-action-bar'),
-          borderRadius: const BorderRadius.all(AppRadius.xl),
-          // Defaults carry the one glass recipe and the one chrome depth, so
-          // selection mode does not swap materials when the dock withdraws.
-          blurOnAndroid: true,
-          style: GlassSurfaceStyle.floating,
-          boxShadow: AppShadow.chrome(context),
-          child: SizedBox(
-            height: floatingDockHeight,
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.1,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Row(
-                  children: [
-                    if (widget.showSelectionCount || _busy) ...[
-                      SizedBox(
-                        width: 56,
-                        child: _busy
-                            ? _CompactProgress(
-                                exporting: _exporting,
-                                completed: _completed,
-                                total: _total,
-                              )
-                            : Semantics(
-                                label: selectedLabel,
-                                child: Text(
-                                  useCountOnly
-                                      ? '${ids.length}'
-                                      : selectedLabel,
-                                  key: const Key('batch-selected-count'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: Theme.of(context).textTheme.labelSmall,
-                                ),
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.1,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Row(
+                children: [
+                  if (widget.showSelectionCount || _busy) ...[
+                    SizedBox(
+                      width: 56,
+                      child: _busy
+                          ? _CompactProgress(
+                              exporting: _exporting,
+                              completed: _completed,
+                              total: _total,
+                            )
+                          : Semantics(
+                              label: selectedLabel,
+                              child: Text(
+                                useCountOnly ? '${ids.length}' : selectedLabel,
+                                key: const Key('batch-selected-count'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.labelSmall,
                               ),
-                      ),
-                      const VerticalDivider(
-                        width: 6,
-                        indent: 14,
-                        endIndent: 14,
-                      ),
-                    ],
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _ActionButton(
-                              actionKey: 'export',
-                              icon: Icons.archive_outlined,
-                              label: strings.exportSelection,
-                              enabled: !empty && ready && !_busy,
-                              onPressed: _export,
                             ),
-                          ),
-                          Expanded(
-                            child: _ActionButton(
-                              actionKey: 'gallery',
-                              icon: Icons.save_outlined,
-                              label: strings.saveToGallery,
-                              enabled: !empty && ready && !_busy,
-                              onPressed: _republish,
-                            ),
-                          ),
-                          Expanded(
-                            child: _ActionButton(
-                              actionKey: 'originals',
-                              icon: Icons.cleaning_services_outlined,
-                              label: strings.clearOriginals,
-                              enabled: !empty && !_busy,
-                              onPressed: _clearOriginals,
-                            ),
-                          ),
-                          Expanded(
-                            child: _ActionButton(
-                              actionKey: 'delete',
-                              icon: Icons.delete_outline,
-                              label: strings.deleteAll,
-                              enabled: !empty && !_busy,
-                              errorAction: true,
-                              onPressed: _deleteAll,
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
+                    const VerticalDivider(width: 6, indent: 14, endIndent: 14),
                   ],
-                ),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _ActionButton(
+                            actionKey: 'export',
+                            icon: Icons.archive_outlined,
+                            label: strings.exportSelection,
+                            enabled: !empty && ready && !_busy,
+                            onPressed: _export,
+                          ),
+                        ),
+                        Expanded(
+                          child: _ActionButton(
+                            actionKey: 'gallery',
+                            icon: Icons.save_outlined,
+                            label: strings.saveToGallery,
+                            enabled: !empty && ready && !_busy,
+                            onPressed: _republish,
+                          ),
+                        ),
+                        Expanded(
+                          child: _ActionButton(
+                            actionKey: 'originals',
+                            icon: Icons.cleaning_services_outlined,
+                            label: strings.clearOriginals,
+                            enabled: !empty && !_busy,
+                            onPressed: _clearOriginals,
+                          ),
+                        ),
+                        Expanded(
+                          child: _ActionButton(
+                            actionKey: 'delete',
+                            icon: Icons.delete_outline,
+                            label: strings.deleteAll,
+                            enabled: !empty && !_busy,
+                            errorAction: true,
+                            onPressed: _deleteAll,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

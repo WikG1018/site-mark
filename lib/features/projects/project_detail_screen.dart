@@ -361,6 +361,9 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                 iosBodyPadding: EdgeInsets.zero,
                 body: Builder(
                   builder: (context) => FloatingDockLayout(
+                    // Selection and capture occupy one slot. Keep it parked
+                    // when scrolling; selection forces the chrome visible.
+                    followScroll: false,
                     dock: project != null && editing
                         ? CaptureBatchActionBar(
                             showSelectionCount: false,
@@ -373,6 +376,25 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                               projectExportServiceProvider,
                             ),
                             shareService: ref.watch(shareFileServiceProvider),
+                          )
+                        : canCapture
+                        ? Padding(
+                            key: const ValueKey('capture-slot'),
+                            padding: const EdgeInsets.only(right: 2, bottom: 4),
+                            child: Align(
+                              heightFactor: 1,
+                              alignment: Alignment.bottomRight,
+                              child: AdaptiveFloatingButton(
+                                key: const ValueKey('capture-fab'),
+                                heroTag:
+                                    'project-capture-fab-${widget.projectId}',
+                                onPressed: () => context.push(
+                                  '/projects/${widget.projectId}/capture',
+                                ),
+                                icon: Icons.photo_camera_outlined,
+                                label: strings.capture,
+                              ),
+                            ),
                           )
                         : null,
                     child: waitingForProject
@@ -394,29 +416,6 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                             strings,
                             project!,
                             filter,
-                          ),
-                  ),
-                ),
-                // Capture stays parked while scrolling: only the enable/disable
-                // state scales in/out — no scroll-linked shrink or slide.
-                floatingActionButton: IgnorePointer(
-                  ignoring: !canCapture,
-                  child: AnimatedSwitcher(
-                    duration: AppMotion.durationOf(context, AppMotion.medium2),
-                    switchInCurve: AppMotion.emphasized,
-                    switchOutCurve: AppMotion.emphasized,
-                    transitionBuilder: (child, animation) =>
-                        ScaleTransition(scale: animation, child: child),
-                    child: !canCapture
-                        ? const SizedBox.shrink()
-                        : AdaptiveFloatingButton(
-                            key: const ValueKey('capture-fab'),
-                            heroTag: 'project-capture-fab-${widget.projectId}',
-                            onPressed: () => context.push(
-                              '/projects/${widget.projectId}/capture',
-                            ),
-                            icon: Icons.photo_camera_outlined,
-                            label: strings.capture,
                           ),
                   ),
                 ),

@@ -62,6 +62,7 @@ class _PressScaleViewState extends State<PressScaleView>
   double _slop = kTouchSlop;
   bool _pressed = false;
   bool _cancelled = false;
+  bool _reduceMotion = false;
 
   @override
   void initState() {
@@ -71,6 +72,13 @@ class _PressScaleViewState extends State<PressScaleView>
       duration: AppMotion.short4,
       value: 1,
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (_reduceMotion) _controller.value = 1;
   }
 
   @override
@@ -149,15 +157,15 @@ class _PressScaleViewState extends State<PressScaleView>
   void _animate() {
     // Reduced motion: the surface holds still — a jump-cut scale flickers
     // worse than the smooth one it replaces. The haptic carries the press.
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (_reduceMotion) {
       return;
     }
     if (_pressed) {
       // Quick ease-down reads as "the surface gave" under the finger;
       // the life goes into the release.
       _controller
-        ..duration = const Duration(milliseconds: 110)
-        ..animateTo(widget.scaleDown, curve: Curves.easeOut);
+        ..duration = AppMotion.pressDown
+        ..animateTo(widget.scaleDown, curve: AppMotion.standard);
     } else {
       _controller
         ..duration = AppMotion.short4

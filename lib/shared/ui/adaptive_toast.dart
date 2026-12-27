@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:sitemark/design_tokens.dart';
 import 'package:sitemark/motion.dart';
+import 'package:sitemark/shared/ui/floating_dock_layout.dart';
 import 'package:sitemark/shared/ui/glass_surface.dart';
 
 /// Label + callback of a toast's trailing action (e.g. 撤销).
@@ -23,7 +23,8 @@ class AppToastAction {
 /// platform-default action styling read as a different design system from the
 /// app's floating glass surfaces.
 ///
-/// [replace] clears any visible toast first instead of queueing behind it.
+/// [replace] can replace an existing message in place without replaying
+/// its entrance. Two live glass surfaces must never share this slot.
 AppToastHandle showAppToast(
   BuildContext context,
   String message, {
@@ -33,11 +34,20 @@ AppToastHandle showAppToast(
   VoidCallback? onTimeout,
 }) {
   final overlay = Overlay.of(context, rootOverlay: true);
-  _currentToast?.dismiss(immediate: replace);
+  final previous = _currentToast;
+  previous?._remove();
+  final layout = context.findAncestorWidgetOfExactType<FloatingDockLayout>();
+  final clearance = layout?.floatingActionButton != null
+      ? floatingDockFabReservedSpace
+      : layout?.dock != null
+      ? floatingDockReservedSpace
+      : 16.0;
   final handle = AppToastHandle._();
   final entry = OverlayEntry(
     builder: (_) => _ToastCapsule(
       handle: handle,
+      clearance: clearance,
+      animateIn: !replace || previous == null,
       message: message,
       action: action,
       duration: duration,
@@ -61,11 +71,12 @@ final class AppToastHandle {
   OverlayEntry? _entry;
   _ToastCapsuleState? _state;
 
-  bool get isActive => identical(this, _currentToast);
+  bool _leaving = false;
+  bool get isActive => !_leaving && identical(this, _currentToast);
 
   void dismiss({bool immediate = false}) {
     if (!isActive) return;
-    _currentToast = null;
+    _leaving = true;
     final state = _state;
     if (immediate || state == null) {
       _remove();
@@ -75,6 +86,7 @@ final class AppToastHandle {
   }
 
   void _remove() {
+    if (identical(this, _currentToast)) _currentToast = null;
     final entry = _entry;
     _entry = null;
     entry?.remove();
@@ -84,6 +96,8 @@ final class AppToastHandle {
 
 class _ToastCapsule extends StatefulWidget {
   const _ToastCapsule({
+    required this.clearance,
+    required this.animateIn,
     required this.message,
     required this.duration,
     required this.handle,
@@ -92,6 +106,8 @@ class _ToastCapsule extends StatefulWidget {
   });
 
   final String message;
+  final double clearance;
+  final bool animateIn;
   final AppToastAction? action;
   final Duration duration;
   final AppToastHandle handle;
@@ -137,7 +153,7 @@ class _ToastCapsuleState extends State<_ToastCapsule>
     _reduceMotion = MediaQuery.disableAnimationsOf(context);
     if (_entranceStarted) return;
     _entranceStarted = true;
-    if (!_reduceMotion) {
+    if (!_reduceMotion && widget.animateIn) {
       _controller
         ..duration = AppMotion.short4
         ..forward(from: 0);
@@ -170,13 +186,18 @@ class _ToastCapsuleState extends State<_ToastCapsule>
 
   @override
   Widget build(BuildContext context) {
-    final viewPadding = MediaQuery.viewPaddingOf(context);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final scheme = Theme.of(context).colorScheme;
     return SafeArea(
       child: Align(
         alignment: Alignment.bottomCenter,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(20, 0, 20, viewPadding.bottom + 16),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            0,
+            20,
+            keyboard > 0 ? keyboard + 12 : widget.clearance,
+          ),
           child: FadeTransition(
             opacity: _controller,
             child: SlideTransition(
@@ -186,12 +207,8 @@ class _ToastCapsuleState extends State<_ToastCapsule>
               ).animate(_motion),
               child: ScaleTransition(
                 scale: Tween<double>(begin: .9, end: 1).animate(_motion),
-                child: GlassSurface(
-                  borderRadius: const BorderRadius.all(AppRadius.xl),
-                  // Match the root dock: one always-on glass layer is affordable
-                  // and keeps the toast in the same material family.
-                  blurOnAndroid: true,
-                  boxShadow: AppShadow.chrome(context),
+                child: GlassSurface.floating(
+                  context,
                   child: Material(
                     type: MaterialType.transparency,
                     child: Padding(

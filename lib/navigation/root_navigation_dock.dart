@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sitemark/design_tokens.dart';
@@ -146,156 +147,127 @@ class _RootNavigationDockState extends State<RootNavigationDock>
         label: strings.settings,
       ),
     ];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppDock.outerInset,
-        0,
-        AppDock.outerInset,
-        AppDock.bottomInset,
-      ),
-      child: Align(
-        alignment: Alignment.center,
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppDock.maxWidth),
-          child: GlassSurface(
-            key: const Key('root-dock-surface'),
-            style: GlassSurfaceStyle.navigation,
-            borderRadius: AppDock.radius,
-            blurOnAndroid: true,
-            boxShadow: AppShadow.navigation(context),
-            child: SizedBox(
-              height: AppDock.height,
-              child: MediaQuery.withClampedTextScaling(
-                maxScaleFactor: 1.5,
-                child: Padding(
-                  padding: const EdgeInsets.all(AppDock.contentInset),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final rtl =
-                          Directionality.of(context) == TextDirection.rtl;
-                      final slotWidth =
-                          constraints.maxWidth / destinations.length;
-                      final restingWidth = slotWidth - AppDock.lensInset * 2;
-                      return Listener(
-                        // Flutter ends an accepted drag on PointerCancel;
-                        // distinguish it from a genuine release before that
-                        // recognizer callback can commit navigation.
-                        onPointerCancel: (_) => _pointerCancelled = true,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onHorizontalDragDown: (details) {
-                            _pointerCancelled = false;
-                            _pointerOrigin = details.localPosition.dx;
-                          },
-                          onHorizontalDragStart: (details) {
-                            _lean = 0;
-                            _dragOrigin = _position;
-                            _travel.stop();
-                            setState(() => _dragPosition = _position);
-                          },
-                          onHorizontalDragUpdate: (details) {
-                            setState(() {
-                              _lean = lerpDouble(
-                                _lean,
-                                (details.delta.dx / 5.3).clamp(-1.0, 1.0),
-                                .38,
-                              )!;
-                              final distance =
-                                  (details.localPosition.dx - _pointerOrigin) /
-                                  slotWidth *
-                                  (rtl ? -1 : 1);
-                              _dragPosition = (_dragOrigin + distance).clamp(
-                                0.0,
-                                2.0,
-                              );
-                            });
-                          },
-                          onHorizontalDragEnd: (_) =>
-                              _finishDrag(cancelled: _pointerCancelled),
-                          onHorizontalDragCancel: () =>
-                              _finishDrag(cancelled: true),
-                          child: AnimatedBuilder(
-                            animation: Listenable.merge([_travel, _press]),
-                            child: Row(
-                              children: [
-                                for (final (index, destination)
-                                    in destinations.indexed)
-                                  Expanded(
-                                    child: _RootDestinationButton(
-                                      destination: destination,
-                                      selected: widget.selectedIndex == index,
-                                      onPressedChanged: (pressed) =>
-                                          _setPressed(index, pressed),
-                                      onTap: () =>
-                                          widget.onDestinationSelected(index),
-                                    ),
-                                  ),
-                              ],
+    return GlassDockShell(
+      surfaceKey: const Key('root-dock-surface'),
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.5,
+        child: Padding(
+          padding: const EdgeInsets.all(AppDock.contentInset),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final rtl = Directionality.of(context) == TextDirection.rtl;
+              final slotWidth = constraints.maxWidth / destinations.length;
+              final restingWidth = slotWidth - AppDock.lensInset * 2;
+              return Listener(
+                // Flutter ends an accepted drag on PointerCancel;
+                // distinguish it from a genuine release before that
+                // recognizer callback can commit navigation.
+                onPointerCancel: (_) => _pointerCancelled = true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  dragStartBehavior: DragStartBehavior.down,
+                  onHorizontalDragDown: (details) {
+                    _pointerCancelled = false;
+                    _pointerOrigin = details.localPosition.dx;
+                  },
+                  onHorizontalDragStart: (details) {
+                    _lean = 0;
+                    final down =
+                        (rtl
+                                ? constraints.maxWidth - _pointerOrigin
+                                : _pointerOrigin) /
+                            slotWidth -
+                        .5;
+                    // Preserve a grab within the visible lens. A drag
+                    // starting elsewhere tracks the touched slot,
+                    // not the tab selected before the gesture.
+                    _dragOrigin = (down - _position).abs() <= .5
+                        ? _position
+                        : down;
+                    _travel.stop();
+                    setState(() => _dragPosition = _dragOrigin.clamp(0.0, 2.0));
+                  },
+                  onHorizontalDragUpdate: (details) {
+                    setState(() {
+                      _lean = lerpDouble(
+                        _lean,
+                        (details.delta.dx / 5.3).clamp(-1.0, 1.0),
+                        .38,
+                      )!;
+                      final distance =
+                          (details.localPosition.dx - _pointerOrigin) /
+                          slotWidth *
+                          (rtl ? -1 : 1);
+                      _dragPosition = (_dragOrigin + distance).clamp(0.0, 2.0);
+                    });
+                  },
+                  onHorizontalDragEnd: (_) =>
+                      _finishDrag(cancelled: _pointerCancelled),
+                  onHorizontalDragCancel: () => _finishDrag(cancelled: true),
+                  child: AnimatedBuilder(
+                    animation: Listenable.merge([_travel, _press]),
+                    child: Row(
+                      children: [
+                        for (final (index, destination) in destinations.indexed)
+                          Expanded(
+                            child: _RootDestinationButton(
+                              destination: destination,
+                              selected: widget.selectedIndex == index,
+                              onPressedChanged: (pressed) =>
+                                  _setPressed(index, pressed),
+                              onTap: () => widget.onDestinationSelected(index),
                             ),
-                            builder: (context, buttons) {
-                              final position = _position;
-                              final center = slotWidth * (position + .5);
-                              final centerX = rtl
-                                  ? constraints.maxWidth - center
-                                  : center;
-                              final deformation = _deformation;
-                              final pressed = _reduceMotion
-                                  ? 0.0
-                                  : _press.value;
-                              final width = math.min(
-                                restingWidth *
-                                    (1 + deformation * .19 + pressed * .065),
-                                math.min(
-                                      centerX,
-                                      constraints.maxWidth - centerX,
-                                    ) *
-                                    2,
-                              );
-                              final height =
-                                  constraints.maxHeight *
-                                  (1 - deformation * .058 - pressed * .065);
-                              final direction =
-                                  (_to - _from).sign * (rtl ? -1 : 1);
-                              return Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  Positioned(
-                                    left: centerX - width / 2,
-                                    top: (constraints.maxHeight - height) / 2,
-                                    width: width,
-                                    height: height,
-                                    child: IgnorePointer(
-                                      child: GlassSurface(
-                                        key: const Key(
-                                          'root-dock-glass-indicator',
-                                        ),
-                                        style: GlassSurfaceStyle.lens,
-                                        lightDirection: _reduceMotion
-                                            ? 0
-                                            : _dragPosition != null
-                                            ? _lean
-                                            : direction * deformation +
-                                                  pressed * .18,
-                                        borderRadius: AppDock.radius,
-                                        blurSigma: 0,
-                                        boxShadow: AppShadow.glassLens(context),
-                                        child: const SizedBox.expand(),
-                                      ),
-                                    ),
-                                  ),
-                                  buttons!,
-                                ],
-                              );
-                            },
                           ),
-                        ),
+                      ],
+                    ),
+                    builder: (context, buttons) {
+                      final position = _position;
+                      final center = slotWidth * (position + .5);
+                      final centerX = rtl
+                          ? constraints.maxWidth - center
+                          : center;
+                      final deformation = _deformation;
+                      final pressed = _reduceMotion ? 0.0 : _press.value;
+                      final width = math.min(
+                        restingWidth * (1 + deformation * .19 + pressed * .065),
+                        math.min(centerX, constraints.maxWidth - centerX) * 2,
+                      );
+                      final height =
+                          constraints.maxHeight *
+                          (1 - deformation * .058 - pressed * .065);
+                      final direction = (_to - _from).sign * (rtl ? -1 : 1);
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Positioned(
+                            left: centerX - width / 2,
+                            top: (constraints.maxHeight - height) / 2,
+                            width: width,
+                            height: height,
+                            child: IgnorePointer(
+                              child: GlassSurface(
+                                key: const Key('root-dock-glass-indicator'),
+                                style: GlassSurfaceStyle.lens,
+                                lightDirection: _reduceMotion
+                                    ? 0
+                                    : _dragPosition != null
+                                    ? _lean
+                                    : direction * deformation + pressed * .18,
+                                borderRadius: AppDock.radius,
+                                blurSigma: 0,
+                                boxShadow: AppShadow.glassLens(context),
+                                child: const SizedBox.expand(),
+                              ),
+                            ),
+                          ),
+                          buttons!,
+                        ],
                       );
                     },
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),
@@ -354,6 +326,8 @@ class _RootDestinationButton extends StatelessWidget {
                 onTap();
               },
               borderRadius: AppDock.radius,
+              splashFactory: NoSplash.splashFactory,
+              highlightColor: Colors.transparent,
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),

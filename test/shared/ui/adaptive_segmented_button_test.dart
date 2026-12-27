@@ -35,13 +35,22 @@ void main() {
           ),
         );
         final thumb = find.byKey(const Key('segment-highlight'));
+        expect(find.byKey(const Key('glass-lens-fill')), findsOneWidget);
+        expect(find.byType(BackdropFilter), findsNothing);
         final start = tester.getRect(thumb);
+        final labels = [find.text('成片'), find.text('原图')];
+        final centers = labels.map((l) => tester.getCenter(l).dx).toList();
         await tester.tap(find.text('原图'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 80));
         final middle = tester.getRect(thumb);
         await tester.pumpAndSettle();
         final end = tester.getRect(thumb);
+        expect(
+          labels.map((l) => tester.getCenter(l).dx),
+          centers,
+          reason: 'Only the lens moves, never the labels.',
+        );
         expect(start.size, end.size);
         expect(end.left - start.left, closeTo(157, .1));
         if (reduce) {
