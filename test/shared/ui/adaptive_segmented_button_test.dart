@@ -4,6 +4,55 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sitemark/shared/ui/adaptive_segmented_button.dart';
 
 void main() {
+  for (final reduce in [true, false]) {
+    testWidgets(
+      'horizontal selection slides with stable bounds (reduce=$reduce)',
+      (tester) async {
+        var selected = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(disableAnimations: reduce),
+              child: Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    width: 320,
+                    child: StatefulBuilder(
+                      builder: (_, setState) => AdaptiveSegmentedButton<int>(
+                        segments: const [
+                          ButtonSegment(value: 0, label: Text('成片')),
+                          ButtonSegment(value: 1, label: Text('原图')),
+                        ],
+                        selected: {selected},
+                        onSelectionChanged: (v) =>
+                            setState(() => selected = v.single),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final thumb = find.byKey(const Key('segment-highlight'));
+        final start = tester.getRect(thumb);
+        await tester.tap(find.text('原图'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 80));
+        final middle = tester.getRect(thumb);
+        await tester.pumpAndSettle();
+        final end = tester.getRect(thumb);
+        expect(start.size, end.size);
+        expect(end.left - start.left, closeTo(157, .1));
+        if (reduce) {
+          expect(middle, end);
+        } else {
+          expect(middle.left, inExclusiveRange(start.left, end.left));
+        }
+      },
+    );
+  }
+
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     testWidgets(
       'segmented choices fit narrow screens and large text on $platform',

@@ -13,6 +13,7 @@ import 'package:sitemark/domain/capture_failure_guidance.dart';
 import 'package:sitemark/domain/capture_display_name.dart';
 import 'package:sitemark/domain/original_photo_state.dart';
 import 'package:sitemark/features/capture/capture_image_preview.dart';
+import 'package:sitemark/features/capture/capture_photo_hero.dart';
 import 'package:sitemark/l10n/app_strings.dart';
 import 'package:sitemark/shared/ui/adaptive_selection_mark.dart';
 import 'package:sitemark/shared/ui/press_scale.dart';
@@ -82,6 +83,7 @@ class _CaptureRecordCardState extends ConsumerState<CaptureRecordCard> {
   void didUpdateWidget(covariant CaptureRecordCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_originalStateInputsChanged(oldWidget.summary.capture)) {
+      _resolvedPreviewPath = null;
       _originalState = _readOriginalState();
     }
   }
@@ -123,12 +125,25 @@ class _CaptureRecordCardState extends ConsumerState<CaptureRecordCard> {
                   widget.onSelectedChanged?.call(!widget.selected);
                 }
               : null
-        : () => widget.onTap(_resolvedPreviewPath);
+        : () {
+            final path = _resolvedPreviewPath;
+            if (path != null && capture.status == CaptureStatus.ready) {
+              // Start the selected decode without blocking navigation.
+              unawaited(
+                precacheImage(
+                  CapturePhotoHero.flightProvider(context, path),
+                  context,
+                  onError: (_, _) {},
+                ),
+              );
+            }
+            widget.onTap(path);
+          };
     final thumbnail = SizedBox(
-      width: 96,
-      height: 96,
+      width: CapturePhotoHero.thumbnailSide,
+      height: CapturePhotoHero.thumbnailSide,
       child: ClipRRect(
-        borderRadius: const BorderRadius.all(AppRadius.xs),
+        borderRadius: const BorderRadius.all(AppRadius.sm),
         child: CaptureImagePreview(
           capture: capture,
           outputPaths: ref.watch(captureOutputPathsProvider),
@@ -161,7 +176,7 @@ class _CaptureRecordCardState extends ConsumerState<CaptureRecordCard> {
                 color: Theme.of(
                   context,
                 ).colorScheme.surface.withValues(alpha: .92),
-                borderRadius: const BorderRadius.all(AppRadius.xs),
+                borderRadius: const BorderRadius.all(AppRadius.pill),
                 child: Center(
                   child: AdaptiveSelectionMark(
                     selected: widget.selected,
@@ -204,9 +219,17 @@ class _CaptureRecordCardState extends ConsumerState<CaptureRecordCard> {
                     key: ValueKey(capture.status),
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(icon, size: 18, color: color),
+                      Icon(icon, size: 16, color: color),
                       const SizedBox(width: 4),
-                      Text(label, style: TextStyle(color: color)),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          color: color,
+                          fontWeight: FontWeight.w500,
+                          fontSize: 12.5,
+                          height: 1.6,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -286,12 +309,12 @@ class _CaptureRecordCardState extends ConsumerState<CaptureRecordCard> {
       child: Card(
         clipBehavior: Clip.antiAlias,
         color: widget.selected
-            ? colors.secondaryContainer.withValues(alpha: .45)
+            ? Color.lerp(colors.surface, colors.primaryContainer, .44)
             : null,
         shape: widget.selected
             ? RoundedRectangleBorder(
-                borderRadius: const BorderRadius.all(AppRadius.sm),
-                side: BorderSide(color: colors.primary, width: 2),
+                borderRadius: const BorderRadius.all(AppRadius.lg),
+                side: BorderSide(color: colors.primary, width: 1.3),
               )
             : null,
         child: InkWell(
@@ -372,7 +395,7 @@ class _CaptureRecordCardState extends ConsumerState<CaptureRecordCard> {
       CaptureStatus.ready => (
         strings.ready,
         Icons.check_circle_outline,
-        dark ? Colors.green.shade300 : Colors.green.shade700,
+        dark ? const Color(0xff78e6c5) : const Color(0xff006b55),
       ),
       CaptureStatus.failed => (
         strings.failed,

@@ -12,6 +12,7 @@ import 'package:sitemark/domain/capture_status.dart';
 import 'package:sitemark/domain/release_check.dart';
 import 'package:sitemark/features/settings/sections/about_section_screen.dart';
 import 'package:sitemark/features/capture/capture_record_card.dart';
+import 'package:sitemark/features/capture/capture_image_preview.dart';
 import 'package:sitemark/features/capture/capture_fullscreen_screen.dart';
 import 'package:sitemark/features/settings/global_settings_screen.dart';
 import 'package:sitemark/main.dart';
@@ -30,7 +31,10 @@ void main() {
     final directory = await Directory.systemTemp.createTemp(
       'sitemark-ui-audit-',
     );
-    final image = await _fixtureImage(directory);
+    // Original and rendered files must be distinguishable during a Hero
+    // handoff, just like real captures. Do not alias both paths to one file.
+    final original = await _fixtureImage(directory, stamped: false);
+    final image = await _fixtureImage(directory, stamped: true);
     await database.createProject(id: 'audit-project', name: '界面验收示例项目');
     await database.createProject(id: 'audit-empty', name: '空项目示例');
     for (var i = 0; i < 16; i++) {
@@ -46,7 +50,7 @@ void main() {
               workLocation: '示例施工区域',
               workContent: '现场验收记录',
               photographer: '测试人员',
-              originalPath: image,
+              originalPath: original,
               status: CaptureStatus.ready,
               createdAt: DateTime(2026, 10, 21, 10, i),
               capturedAt: Value(DateTime(2026, 10, 21, 10, i)),
@@ -65,9 +69,28 @@ void main() {
       );
       await tester.pumpAndSettle();
       await binding.convertFlutterSurfaceToImage();
-      Future<void> shot(String name) async {
+      Future<void> shot(String name, {Finder? photo}) async {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+        if (photo != null) {
+          expect(photo, findsOneWidget);
+          final frames = find.descendant(
+            of: photo,
+            matching: find.byType(RawImage),
+          );
+          expect(
+            tester.widgetList<RawImage>(frames).any((raw) => raw.image != null),
+            isTrue,
+            reason: '$name ended without decoded pixels',
+          );
+          expect(
+            find.descendant(
+              of: photo,
+              matching: find.byKey(const Key('photo-pending')),
+            ),
+            findsNothing,
+          );
+        }
         await binding.takeScreenshot(name);
       }
 
@@ -85,9 +108,13 @@ void main() {
       await tester.tap(find.byKey(const Key('edit-captures')));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(CaptureRecordCard).first);
-      await shot('04-photo-detail');
+      await shot('04-photo-detail', photo: find.byType(CaptureImagePreview));
+      expect(
+        find.byKey(const Key('rendered-preview-audit-15')),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const Key('capture-image-open-audit-15')));
-      await shot('04a-fullscreen');
+      await shot('04a-fullscreen', photo: find.byType(CaptureFullscreenScreen));
       expect(find.byType(CaptureFullscreenScreen), findsOneWidget);
       // Fullscreen deliberately starts without chrome; a photo tap shows it.
       await tester.tap(find.byType(CaptureFullscreenScreen));
@@ -150,7 +177,10 @@ void main() {
   });
 }
 
-Future<String> _fixtureImage(Directory directory) async {
+Future<String> _fixtureImage(
+  Directory directory, {
+  required bool stamped,
+}) async {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
   canvas.drawRect(
@@ -163,23 +193,27 @@ Future<String> _fixtureImage(Directory directory) async {
       Paint()..color = Color(0xff3a7262 + i * 0x060606),
     );
   }
-  canvas.drawRect(
-    const Rect.fromLTWH(30, 460, 360, 110),
-    Paint()..color = const Color(0xbb12382c),
-  );
-  final text = TextPainter(
-    text: const TextSpan(
-      text: 'SiteMark · UI TEST\n2026-10-21 · synthetic fixture',
-      style: TextStyle(color: Colors.white, fontSize: 22),
-    ),
-    textDirection: TextDirection.ltr,
-  )..layout();
-  text.paint(canvas, const Offset(45, 480));
-  text.dispose();
+  if (stamped) {
+    canvas.drawRect(
+      const Rect.fromLTWH(30, 460, 360, 110),
+      Paint()..color = const Color(0xbb12382c),
+    );
+    final text = TextPainter(
+      text: const TextSpan(
+        text: 'SiteMark · UI TEST\n2026-10-21 · synthetic fixture',
+        style: TextStyle(color: Colors.white, fontSize: 22),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    text.paint(canvas, const Offset(45, 480));
+    text.dispose();
+  }
   final picture = recorder.endRecording();
   final image = await picture.toImage(900, 600);
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
-  final file = File('${directory.path}/fixture.png');
+  final file = File(
+    '${directory.path}/${stamped ? "watermarked" : "original"}.png',
+  );
   await file.writeAsBytes(data!.buffer.asUint8List());
   image.dispose();
   picture.dispose();

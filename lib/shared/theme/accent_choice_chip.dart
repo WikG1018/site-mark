@@ -22,7 +22,19 @@ class AccentChoiceChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChoiceChip(
-      avatar: CircleAvatar(backgroundColor: Color(argb)),
+      showCheckmark: false,
+      avatar: CircleAvatar(
+        backgroundColor: Color(argb),
+        child: selected
+            ? Icon(
+                Icons.check_rounded,
+                size: 16,
+                color: Color(argb).computeLuminance() > .18
+                    ? Colors.black
+                    : Colors.white,
+              )
+            : null,
+      ),
       label: Text(label),
       selected: selected,
       onSelected: (_) => onSelected(),

@@ -100,6 +100,24 @@ String decodedImageState(WidgetTester tester, Finder scope) {
 }
 
 void main() {
+  test('photo crop uses the decoded aspect ratio in both directions', () {
+    for (final size in [
+      const Size(300, 110),
+      const Size(96, 288),
+      const Size(96, 96),
+    ]) {
+      const square = Size.square(96);
+      final from = photoFlightScale(size, square, 0);
+      final to = photoFlightScale(size, square, 1);
+      expect(from * size.shortestSide, closeTo(96, 1e-6));
+      expect(to * size.longestSide, closeTo(96, 1e-6));
+      expect(
+        photoFlightScale(size, square, .5),
+        closeTo((from + to) / 2, 1e-6),
+      );
+    }
+  });
+
   late Directory temporaryDirectory;
   late String photoPath;
 
@@ -338,7 +356,11 @@ void main() {
     final images = tester.widgetList<Image>(
       find.descendant(of: flight, matching: find.byType(Image)),
     );
-    expect(images, isNotEmpty);
+    expect(
+      images,
+      hasLength(1),
+      reason: 'Flight must not double-expose cover and contain crops',
+    );
     expect(images.every((image) => image.gaplessPlayback), isTrue);
     expect(
       find.descendant(of: flight, matching: find.byType(AnimatedOpacity)),
@@ -396,7 +418,14 @@ void main() {
     tester,
   ) async {
     final harness = await pumpRecordToDetailRoute(tester);
+    final cache = PaintingBinding.instance.imageCache;
+    final key = await CapturePhotoHero.flightProvider(
+      tester.element(find.byKey(const Key('record-card'))),
+      photoPath,
+    ).obtainKey(ImageConfiguration.empty);
+    expect(cache.statusForKey(key).untracked, isTrue);
     await tester.tap(find.byKey(const Key('record-card')));
+    expect(cache.statusForKey(key).tracked, isTrue);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
     harness.router.pop();
@@ -427,6 +456,13 @@ void main() {
     harness.paths.detailPath.complete(photoPath);
     await tester.pump();
     expect(tester.takeException(), isNull);
+    await pumpUntilPhotoCondition(
+      tester,
+      condition: 'selected detail decode released after interrupted flight',
+      isSatisfied: () => !cache.statusForKey(key).pending,
+      describeState: () => cache.statusForKey(key).toString(),
+      maxAttempts: 40,
+    );
   });
 
   testWidgets('hero remains in the overlay until reverse flight completes', (

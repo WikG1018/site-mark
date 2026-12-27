@@ -52,7 +52,11 @@ class _StorageSectionScreenState extends ConsumerState<StorageSectionScreen> {
     final strings = AppStrings.of(context);
     final usage = ref.watch(storageUsageProvider);
     return AdaptivePageScaffold(
-      title: strings.storageScope,
+      title:
+          MediaQuery.textScalerOf(context).scale(22) > 25 ||
+              MediaQuery.sizeOf(context).width < 360
+          ? strings.storageScopeCompact
+          : strings.storageScope,
       body: Column(
         key: const Key('storage-section'),
         crossAxisAlignment: CrossAxisAlignment.stretch,

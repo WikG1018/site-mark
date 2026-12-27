@@ -974,6 +974,12 @@ class _SiteMarkAppState extends ConsumerState<SiteMarkApp>
           settings?.appSeedColorArgb ?? kDefaultSeedColorArgb,
         );
         return MaterialApp.router(
+          // Appearance paints a bounded reveal rather than tweening foreground
+          // and surface through the same grey. Other platform transitions stay native.
+          themeAnimationDuration:
+              defaultTargetPlatform == TargetPlatform.android
+              ? Duration.zero
+              : kThemeAnimationDuration,
           debugShowCheckedModeBanner: false,
           onNavigationNotification:
               RootNavigationScaffold.handleSystemBackContract,

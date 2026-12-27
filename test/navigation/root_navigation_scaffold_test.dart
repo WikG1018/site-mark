@@ -247,6 +247,11 @@ void main() {
 
       // Interrupt with 1→2 before the first animation finishes.
       await tester.pumpWidget(buildBranchContainer(2));
+      expect(
+        branchTranslation(tester, 1).translation.dx,
+        closeTo(midSlideDx, 1e-6),
+        reason: 'Retarget from the same easing sample that was just painted.',
+      );
       await tester.pump(const Duration(milliseconds: 16));
 
       // Branch 1 (now the outgoing page) must NOT have snapped to 0.

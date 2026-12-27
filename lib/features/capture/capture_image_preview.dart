@@ -11,6 +11,7 @@ import 'package:sitemark/features/capture/capture_fullscreen_screen.dart';
 import 'package:sitemark/features/capture/capture_photo_hero.dart';
 import 'package:sitemark/l10n/app_strings.dart';
 import 'package:sitemark/motion.dart';
+import 'package:sitemark/design_tokens.dart';
 import 'package:sitemark/platform/platform_services.dart';
 
 enum CapturePreviewSource { bestAvailable, watermarked, original }
@@ -24,6 +25,7 @@ class CaptureImagePreview extends StatefulWidget {
     this.onOpen,
     this.fileExists,
     this.source = CapturePreviewSource.bestAvailable,
+    this.missingWatermarkHint,
     // Intrinsic aspect: previews keep the photo's own aspect so the detail
     // hero and its fullscreen pair share one content rect. Thumbnails opt
     // out and keep the host's fixed square/clip.
@@ -42,6 +44,7 @@ class CaptureImagePreview extends StatefulWidget {
   final VoidCallback? onOpen;
   final FutureOr<bool> Function(String path)? fileExists;
   final CapturePreviewSource source;
+  final String? missingWatermarkHint;
 
   /// Explicit override for the image fit. Null keeps the historical rule
   /// (thumbnails cover, previews contain). The detail hero and its
@@ -51,7 +54,7 @@ class CaptureImagePreview extends StatefulWidget {
   final String? heroTag;
   final bool heroDestination;
   final String? initialImagePath;
-  final ValueChanged<String>? onImageResolved;
+  final ValueChanged<String?>? onImageResolved;
 
   final CaptureNavigationContext? navigationContext;
   final CaptureQuerySource? querySource;
@@ -83,8 +86,7 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
     } else if (handoffChanged && widget.initialImagePath != null) {
       _handoffResolution = _handoffForPath(widget.initialImagePath);
     }
-    if (widget.capture.originalDeletedAt != null &&
-        _handoffResolution?.path == widget.capture.originalPath) {
+    if (!_canHandOff(_handoffResolution?.path)) {
       _handoffResolution = null;
     }
     if (_resolutionInputsChanged(oldWidget) || handoffChanged) {
@@ -92,12 +94,17 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
     }
   }
 
+  bool _canHandOff(String? path) {
+    if (path == null) return false;
+    final original = path == widget.capture.originalPath;
+    if (original && widget.capture.originalDeletedAt != null) return false;
+    return widget.thumbnail ||
+        widget.source == CapturePreviewSource.bestAvailable ||
+        original == (widget.source == CapturePreviewSource.original);
+  }
+
   _PreviewResolution? _handoffForPath(String? path) {
-    if (path == null ||
-        (widget.capture.originalDeletedAt != null &&
-            path == widget.capture.originalPath)) {
-      return null;
-    }
+    if (path == null || !_canHandOff(path)) return null;
     return _PreviewResolution.image(path, status: null);
   }
 
@@ -106,6 +113,7 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
     final capture = widget.capture;
     return oldCapture.id != capture.id ||
         oldCapture.originalPath != capture.originalPath ||
+        oldCapture.publishedUri != capture.publishedUri ||
         oldCapture.status != capture.status ||
         oldCapture.originalDeletedAt != capture.originalDeletedAt ||
         previous.source != widget.source ||
@@ -128,7 +136,21 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
   }
 
   Future<_PreviewResolution> _resolve() async {
-    return _resolveCapture(widget.capture, widget.source);
+    final capture = widget.capture;
+    final source = widget.source;
+    final initial = widget.initialImagePath;
+    final result = await _resolveCapture(capture, source);
+    // A list-resolved rendered file may still exist when the output-path
+    // service fails. Verify it; never reuse an original as a stamped image.
+    if (result.kind != _PreviewResolutionKind.image &&
+        source != CapturePreviewSource.original &&
+        capture.status == CaptureStatus.ready &&
+        initial != null &&
+        initial != capture.originalPath &&
+        await _existsOrFalse(initial)) {
+      return _PreviewResolution.image(initial, status: null);
+    }
+    return result;
   }
 
   Future<_PreviewResolution> _resolveCapture(
@@ -189,10 +211,10 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
     if (mounted &&
         generation == _resolutionGeneration &&
         widget.capture.id == captureId) {
-      if (resolution.kind == _PreviewResolutionKind.image) {
-        _handoffResolution = resolution;
-        widget.onImageResolved?.call(resolution.path!);
-      }
+      _handoffResolution = resolution.kind == _PreviewResolutionKind.image
+          ? resolution
+          : null;
+      widget.onImageResolved?.call(resolution.path);
     }
     return resolution;
   }
@@ -203,24 +225,17 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
     final preview = FutureBuilder<_PreviewResolution>(
       future: _resolution,
       builder: (context, snapshot) {
-        final resolved = snapshot.data;
-        final resolution = switch (snapshot.connectionState) {
-          ConnectionState.done
-              when resolved?.kind == _PreviewResolutionKind.image =>
-            resolved,
-          ConnectionState.done => _handoffResolution ?? resolved,
-          _ => _handoffResolution,
-        };
+        final resolution = snapshot.connectionState == ConnectionState.done
+            ? snapshot.data
+            : _handoffResolution;
         if (resolution == null) {
-          return AnimatedSwitcher(
-            duration: widget.heroDestination
-                ? Duration.zero
-                : AppMotion.durationOf(context, AppMotion.short4),
-            child: _placeholder(
-              context,
-              strings,
-              label: _loadingLabel(strings),
-            ),
+          // A pending lookup is neither a missing file nor a failed capture.
+          // Do not let the old row cross-fade into a newly bound capture.
+          return Container(
+            key: const Key('photo-pending'),
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            alignment: Alignment.center,
+            child: const SizedBox.shrink(),
           );
         }
         return AnimatedSwitcher(
@@ -241,7 +256,8 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
             _PreviewResolutionKind.watermarkedUnavailable => _placeholder(
               context,
               strings,
-              label: strings.watermarkedUnavailable,
+              label:
+                  widget.missingWatermarkHint ?? strings.watermarkedUnavailable,
             ),
             _PreviewResolutionKind.originalCleared => _placeholder(
               context,
@@ -278,20 +294,6 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
     return preview;
   }
 
-  String _loadingLabel(AppStrings strings) {
-    return switch (widget.source) {
-      CapturePreviewSource.watermarked => strings.watermarkedUnavailable,
-      CapturePreviewSource.original =>
-        widget.capture.originalDeletedAt != null
-            ? strings.originalCleared
-            : strings.originalMissing,
-      CapturePreviewSource.bestAvailable =>
-        _statusOverlayLabel(widget.capture.status, strings) == null
-            ? strings.failed
-            : _statusOverlayLabel(widget.capture.status, strings)!,
-    };
-  }
-
   String? _statusOverlayLabel(CaptureStatus status, AppStrings strings) {
     switch (status) {
       case CaptureStatus.captured:
@@ -315,26 +317,35 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final heroEndpoint =
-            widget.heroDestination ||
-            (widget.thumbnail && widget.heroTag != null);
-        final cacheWidth = heroEndpoint
-            ? CapturePhotoHero.flightCacheWidth(context)
+        final heroThumbnail = widget.thumbnail && widget.heroTag != null;
+        final provider = heroThumbnail
+            ? CapturePhotoHero.thumbnailProvider(context, path)
+            : widget.heroDestination
+            ? CapturePhotoHero.flightProvider(context, path)
             : widget.thumbnail
-            ? 192
-            : _detailCacheWidth(context, constraints);
-        final provider = ResizeImage.resizeIfNeeded(
-          cacheWidth,
-          widget.thumbnail && !heroEndpoint ? 192 : null,
-          FileImage(File(path)),
-        );
+            ? ResizeImage(
+                FileImage(File(path)),
+                width: 192,
+                height: 192,
+                policy: ResizeImagePolicy.fit,
+              )
+            : ResizeImage(
+                FileImage(File(path)),
+                width: _detailCacheWidth(context, constraints),
+              );
+        final handoff =
+            widget.heroDestination &&
+            widget.heroTag != null &&
+            widget.initialImagePath == path;
         final image = Image(
           image: provider,
           fit: widget.fit ?? (widget.thumbnail ? BoxFit.cover : BoxFit.contain),
           gaplessPlayback: widget.heroTag != null || widget.heroDestination,
-          frameBuilder:
-              widget.heroDestination ||
-                  (widget.thumbnail && widget.heroTag != null)
+          frameBuilder: handoff
+              ? CapturePhotoHero.whileDecoding(
+                  CapturePhotoHero.thumbnailProvider(context, path),
+                )
+              : widget.heroDestination || heroThumbnail
               ? null
               : (context, child, frame, wasSynchronouslyLoaded) {
                   if (wasSynchronouslyLoaded) return child;
@@ -348,7 +359,10 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
           errorBuilder: (context, error, _) => _placeholder(
             context,
             AppStrings.of(context),
-            label: AppStrings.of(context).failed,
+            label: widget.source == CapturePreviewSource.watermarked
+                ? widget.missingWatermarkHint ??
+                      AppStrings.of(context).watermarkedUnavailable
+                : AppStrings.of(context).failed,
           ),
         );
 
@@ -382,11 +396,23 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
                 ],
               );
 
-        Widget preview = KeyedSubtree(key: Key(key), child: content);
+        Widget preview = KeyedSubtree(
+          key: Key(key),
+          child:
+              widget.thumbnail &&
+                  constraints.hasBoundedHeight &&
+                  constraints.hasBoundedWidth
+              ? SizedBox.expand(child: content)
+              : ClipRRect(
+                  borderRadius: const BorderRadius.all(AppRadius.sm),
+                  child: content,
+                ),
+        );
         if (widget.heroTag != null && widget.thumbnail) {
           preview = CapturePhotoHero(
             tag: widget.heroTag!,
             path: path,
+            thumbnail: provider,
             child: preview,
           );
         }
@@ -477,10 +503,11 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
                 // JPEG decodes; the full image fades in on top afterwards.
                 previewImage: path == null
                     ? null
-                    : ResizeImage.resizeIfNeeded(
-                        800,
-                        null,
+                    : ResizeImage(
                         FileImage(File(path)),
+                        width: 800,
+                        height: 1200,
+                        policy: ResizeImagePolicy.fit,
                       ),
                 resolvePath: () async => path,
               );
@@ -507,9 +534,8 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
         pageBuilder: (context, animation, secondaryAnimation) => page,
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           if (MediaQuery.disableAnimationsOf(context)) return child;
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: AppMotion.emphasizedDecelerate,
+          final curved = animation.drive(
+            CurveTween(curve: AppMotion.emphasizedDecelerate),
           );
           // When a Hero is already flying the photo, keep the route as a pure
           // fade. Stacking a second scale on top of the Hero flight makes
@@ -553,7 +579,8 @@ class _CaptureImagePreviewState extends State<CaptureImagePreview> {
           Text(
             label,
             style: Theme.of(context).textTheme.labelSmall,
-            maxLines: 1,
+            textAlign: TextAlign.center,
+            maxLines: widget.thumbnail ? 1 : 4,
             overflow: TextOverflow.ellipsis,
           ),
         ],

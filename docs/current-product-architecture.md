@@ -1,9 +1,9 @@
 # SiteMark 当前产品边界与总体架构
 
-> 状态：Android v1.0.34（Dock 手势与滚动收放修复、前台自动更新提醒）；HarmonyOS NEXT 原生 native-v1.0.14；iOS Flutter 复用（签名待补）
+> 状态：Android v1.0.35（界面与动效、照片查看和返回稳定性）；HarmonyOS NEXT 原生 native-v1.0.14；iOS Flutter 复用（签名待补）
 > 本轮不改变鸿蒙界面及安装方式，iOS 仍无可分发安装包；安装包状态以对应 GitHub Release 为准。
 > 本文描述已落地的产品边界；阶段性计划保留在 `docs/superpowers/` 供追溯。
-> v1.0.34 的 Dock 手指拖动、舒缓滚动收放与 Android 前台自动更新提醒见 D-028；发布状态以 GitHub Release 为准。
+> 前台自动更新提醒见 D-028；本版 Dock 手势、滚动收放和照片转场见 D-029。发布状态以 GitHub Release 为准。
 
 ## 1. 产品定位
 
@@ -75,14 +75,18 @@ Flutter 与 Rust 之间只传文件路径和结构化参数，不把整张全分
   和标准玻璃配方（填充 0.58 / 模糊 σ20）。Dock 通过 `AppDock` 使用 64dp 高、
   最大宽 360dp 的圆角悬浮外壳；选中项为无色玻璃透镜，不用淡绿色或主题色填充。
   切换时指示器轻微拉伸，快速改选继承当前位置与形变。材质通过
-  `GlassSurfaceStyle.navigation/lens` 集中管理，不在页面内复制。
+  `GlassSurfaceStyle.navigation/lens` 集中管理；拍摄按钮和批量栏共用 `floating`，
+  项目、设置内容面使用 `content`。默认主题使用中性底色，保留自选主题色与系统取色。
   Android 实时模糊仅限 Dock 等单点 chrome 显式开启；外壳模糊一次，透镜不叠加模糊，
   列表卡片禁用。减少动画时导航不形变，高对比度下使用不透明中性表面。
-- **页面转场**：Android 为自研滑移转场并冻结被覆盖的图片列表（保中端机帧率），
-  iOS 走 SharedAxis / FadeThrough；减少动画时直接切换
-  （`lib/navigation/route_transitions.dart`）。图片查看器带橡皮筋拖拽、释放惯性与
-  弹簧回位；列表→详情的图片 Hero 使用统一 flight shuttle（单一解码缓存键，
-  cover→contain 交叉淡化，防重影）。
+- **页面转场**：Android 下级页按路由持有滑移动画，中途返回沿当前曲线退回；被覆盖的
+  图片列表冻结。iOS 层级页保留 CupertinoPage 侧滑返回。减少动画时跳过自定义转场。
+  保存或重新生成水印完成时，仅发起页仍在前台且记录未切换才自动返回。
+- **照片显示**：列表按缩略图尺寸解码，仅点开的照片预热大图。Hero 与详情共享大图，
+  首帧就绪前沿用同一文件的缩略图，裁切从 cover 过渡到 contain。成片缺失且原图仍在时
+  默认选中原图；手动切换后不拿另一种图片替代。全屏按需提高解码尺寸，不改变源文件。
+- **项目水印预览**：仅读取当前项目最近一张已完成且未标记清理的私有原图，限宽解码。
+  预览无可用图片时回退到网格；透明度只改变衬底，不改动原图或已有成片。
 - **字体**：内嵌 MiSans 子集（Regular / Medium）为应用字体，回退系统字体；
   许可见 `assets/fonts/LICENSE-MiSans.pdf`。
 

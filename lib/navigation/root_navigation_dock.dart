@@ -34,6 +34,7 @@ class _RootNavigationDockState extends State<RootNavigationDock>
   bool _reduceMotion = false;
   double? _dragPosition;
   double _dragOrigin = 0;
+  double _lean = 0;
   double _pointerOrigin = 0;
   bool _pointerCancelled = false;
 
@@ -43,7 +44,7 @@ class _RootNavigationDockState extends State<RootNavigationDock>
 
   double get _deformation {
     if (_reduceMotion) return 0;
-    if (_dragPosition != null) return .35;
+    if (_dragPosition != null) return .12 + .82 * _lean.abs();
     final progress = _travel.value;
     return (_shapeFrom * (1 - AppMotion.dockGlide.transform(progress)) +
             AppMotion.dockLensDeformation(progress) *
@@ -88,7 +89,7 @@ class _RootNavigationDockState extends State<RootNavigationDock>
     _from = position;
     _dragPosition = null;
     _to = index.toDouble();
-    _press.value = 0;
+    if (!_reduceMotion) _press.animateBack(0, curve: AppMotion.standard);
     if (_reduceMotion) {
       _travel.value = 1;
     } else {
@@ -185,15 +186,21 @@ class _RootNavigationDockState extends State<RootNavigationDock>
                           behavior: HitTestBehavior.opaque,
                           onHorizontalDragDown: (details) {
                             _pointerCancelled = false;
+                            _pointerOrigin = details.localPosition.dx;
                           },
                           onHorizontalDragStart: (details) {
-                            _pointerOrigin = details.localPosition.dx;
+                            _lean = 0;
                             _dragOrigin = _position;
                             _travel.stop();
                             setState(() => _dragPosition = _position);
                           },
                           onHorizontalDragUpdate: (details) {
                             setState(() {
+                              _lean = lerpDouble(
+                                _lean,
+                                (details.delta.dx / 5.3).clamp(-1.0, 1.0),
+                                .38,
+                              )!;
                               final distance =
                                   (details.localPosition.dx - _pointerOrigin) /
                                   slotWidth *
@@ -238,7 +245,7 @@ class _RootNavigationDockState extends State<RootNavigationDock>
                                   : _press.value;
                               final width = math.min(
                                 restingWidth *
-                                    (1 + deformation * .14 + pressed * .035),
+                                    (1 + deformation * .19 + pressed * .065),
                                 math.min(
                                       centerX,
                                       constraints.maxWidth - centerX,
@@ -247,7 +254,7 @@ class _RootNavigationDockState extends State<RootNavigationDock>
                               );
                               final height =
                                   constraints.maxHeight *
-                                  (1 - deformation * .035 - pressed * .05);
+                                  (1 - deformation * .058 - pressed * .065);
                               final direction =
                                   (_to - _from).sign * (rtl ? -1 : 1);
                               return Stack(
@@ -264,7 +271,12 @@ class _RootNavigationDockState extends State<RootNavigationDock>
                                           'root-dock-glass-indicator',
                                         ),
                                         style: GlassSurfaceStyle.lens,
-                                        lightDirection: direction * deformation,
+                                        lightDirection: _reduceMotion
+                                            ? 0
+                                            : _dragPosition != null
+                                            ? _lean
+                                            : direction * deformation +
+                                                  pressed * .18,
                                         borderRadius: AppDock.radius,
                                         blurSigma: 0,
                                         boxShadow: AppShadow.glassLens(context),

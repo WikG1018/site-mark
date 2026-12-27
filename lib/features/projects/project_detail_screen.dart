@@ -974,6 +974,7 @@ class _ProjectHeader extends StatelessWidget {
     };
     return GlassSurface(
       key: const Key('project-summary'),
+      style: GlassSurfaceStyle.content,
       borderRadius: const BorderRadius.all(AppRadius.lg),
       padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
       child: Row(

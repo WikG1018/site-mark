@@ -110,7 +110,7 @@ void main() {
           builder: (context) {
             expect(
               scrollChromeAnimationOf(context),
-              const Duration(milliseconds: 360),
+              const Duration(milliseconds: 400),
             );
             expect(
               scrollChromeAnimationOf(context).inMilliseconds,

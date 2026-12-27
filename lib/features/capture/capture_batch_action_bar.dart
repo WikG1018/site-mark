@@ -284,6 +284,7 @@ class _CaptureBatchActionBarState extends State<CaptureBatchActionBar> {
           // Defaults carry the one glass recipe and the one chrome depth, so
           // selection mode does not swap materials when the dock withdraws.
           blurOnAndroid: true,
+          style: GlassSurfaceStyle.floating,
           boxShadow: AppShadow.chrome(context),
           child: SizedBox(
             height: floatingDockHeight,
@@ -471,7 +472,7 @@ class _ActionButton extends StatelessWidget {
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: foreground,
-                        fontSize: 10,
+                        fontSize: 11.5,
                       ),
                     ),
                   ],

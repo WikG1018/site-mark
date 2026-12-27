@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderImage;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sitemark/features/capture/capture_fullscreen_sequence.dart';
@@ -20,13 +21,28 @@ export 'package:sitemark/features/capture/capture_fullscreen_sequence.dart'
 /// centered pinch or double-tap the translation already sits on that
 /// range's negative wall, so a left drag cannot bring the right edge
 /// of a full-width photo into view.
-Offset clampFullscreenPan(Size viewport, double scale, Offset pan) {
+Offset clampFullscreenPan(
+  Size viewport,
+  double scale,
+  Offset pan, {
+  Size? photoSize,
+}) {
   if (scale <= 1) {
     return Offset.zero;
   }
-  final minX = viewport.width * (1 - scale);
-  final minY = viewport.height * (1 - scale);
-  return Offset(pan.dx.clamp(minX, 0.0), pan.dy.clamp(minY, 0.0));
+  final content = photoSize == null
+      ? viewport
+      : containSize(viewport, photoSize);
+  double axis(double value, double extent, double fitted) {
+    final centered = extent * (1 - scale) / 2;
+    final travel = math.max(0.0, (fitted * scale - extent) / 2);
+    return value.clamp(centered - travel, centered + travel);
+  }
+
+  return Offset(
+    axis(pan.dx, viewport.width, content.width),
+    axis(pan.dy, viewport.height, content.height),
+  );
 }
 
 /// Double-tap zoom that closes the letterbox around a contain-fitted
@@ -194,7 +210,7 @@ class _CaptureFullscreenScreenState
 
   /// Frames of the current one-finger pan while zoomed; on release their
   /// velocity becomes fling inertia (or a rubber-band settle at the edges).
-  final VelocityTracker _panVelocityTracker = VelocityTracker.withKind(
+  VelocityTracker _panVelocityTracker = VelocityTracker.withKind(
     PointerDeviceKind.touch,
   );
   String? _panTargetPhotoId;
@@ -206,6 +222,7 @@ class _CaptureFullscreenScreenState
   final ValueNotifier<double> _dragOffset = ValueNotifier(0);
 
   Offset? _doubleTapPosition;
+  Size? _zoomImageSize;
   bool _zoomed = false;
   bool _chromeVisible = false;
   int _currentPage = 0;
@@ -286,6 +303,7 @@ class _CaptureFullscreenScreenState
     _scaleController.stop();
     _scaleAnimation = null;
     _scaleTargetPhotoId = null;
+    _resetGestures();
     _sequenceGeneration++;
     _resetPhotoCachesForSequence();
     _photos = List<CaptureFullscreenPhoto>.of(widget.photos);
@@ -420,6 +438,7 @@ class _CaptureFullscreenScreenState
     _scaleController.stop();
     _scaleAnimation = null;
     _scaleTargetPhotoId = null;
+    _resetGestures();
     final photoId = _photos[index].id;
     final zoomed = _controllerFor(photoId).value.getMaxScaleOnAxis() > 1.01;
     widget.sequence?.select(photoId);
@@ -461,11 +480,32 @@ class _CaptureFullscreenScreenState
   Offset _clampPan(double scale, Offset pan) {
     final size = context.size;
     if (size == null) return pan;
-    return clampFullscreenPan(size, scale, pan);
+    return clampFullscreenPan(size, scale, pan, photoSize: _zoomImageSize);
+  }
+
+  void _stopInertia() {
+    _panInertiaAnimation = null;
+    _panTargetPhotoId = null;
+    _panController.stop();
+  }
+
+  void _resetGestures() {
+    _stopInertia();
+    _dragController.stop();
+    _dragAnimation = null;
+    _pinchPointers.clear();
+    _pinchStartSpan = null;
+    _pinchStartScale = null;
+    _pinchStartPan = null;
+    _multiTouch = false;
+    _doubleTapPosition = null;
+    _zoomImageSize = null;
   }
 
   void _onPointerDown(PointerDownEvent event) {
     if (_pinchPointers.length >= 2) return;
+    _stopInertia();
+    _panVelocityTracker = VelocityTracker.withKind(event.kind);
     _pinchPointers[event.pointer] = event.localPosition;
     if (_pinchPointers.length == 2) {
       _pinchStart(_pinchPointers.values.toList());
@@ -515,16 +555,16 @@ class _CaptureFullscreenScreenState
     if (_pinchPointers.length < 2) {
       final photoId = _currentPhotoId;
       if (photoId != null && !_multiTouch && _zoomed) {
-        _settlePan(photoId);
+        _settlePan(photoId, cancelled: event is PointerCancelEvent);
       }
-      _pinchEnd();
+      if (_multiTouch) _pinchEnd();
     }
   }
 
   /// Release physics for the zoomed pan: fling carries inertia (a
   /// friction-clamped decay in real pixels), a slow release at an edge snaps
   /// back, and a still finger just relaxes any rubber-band stretch.
-  void _settlePan(String photoId) {
+  void _settlePan(String photoId, {required bool cancelled}) {
     final velocity = _panVelocityTracker.getVelocity();
     final speed = velocity.pixelsPerSecond.distance;
     final (scale, pan) = _decomposeTransform(_controllerFor(photoId).value);
@@ -533,7 +573,7 @@ class _CaptureFullscreenScreenState
     if ((pan - clamped).distance > 0.5) {
       // Rubber-band stretch must relax 鈥?even when the finger was still.
       end = clamped;
-    } else if (speed > 300) {
+    } else if (!cancelled && speed > 300) {
       final fling = clamped + velocity.pixelsPerSecond * 0.18;
       end = _clampPan(scale, fling);
     } else {
@@ -545,11 +585,12 @@ class _CaptureFullscreenScreenState
     }
     _panTargetPhotoId = photoId;
     _panTargetScale = scale;
-    _panInertiaAnimation = Tween<Offset>(begin: pan, end: end).animate(
-      CurvedAnimation(parent: _panController, curve: AppMotion.springSnapBack),
+    final inertia = Tween<Offset>(begin: pan, end: end).animate(
+      _panController.drive(CurveTween(curve: AppMotion.springSnapBack)),
     );
+    _panInertiaAnimation = inertia;
     _panController.forward(from: 0).whenCompleteOrCancel(() {
-      if (!mounted || _panInertiaAnimation == null) return;
+      if (!mounted || _panInertiaAnimation != inertia) return;
       // Settle any residual: a fling that lands mid-air must still end on a
       // legal (edge-touching) pan.
       final (finalScale, finalPan) = _decomposeTransform(
@@ -568,6 +609,10 @@ class _CaptureFullscreenScreenState
   void _pinchStart(List<Offset> pointers) {
     final photoId = _currentPhotoId;
     if (photoId == null) return;
+    _scaleController.stop();
+    _dragController.stop();
+    _dragOffset.value = 0;
+    _zoomImageSize = _decodedPhotoSize();
     final (scale, pan) = _decomposeTransform(_controllerFor(photoId).value);
     _pinchStartSpan = (pointers[0] - pointers[1]).distance;
     _pinchStartScale = scale;
@@ -584,7 +629,7 @@ class _CaptureFullscreenScreenState
     if (photoId == null || startSpan == null || startScale == null) return;
     if (startPan == null) return;
     final span = (pointers[0] - pointers[1]).distance;
-    if (span == 0) return;
+    if (span == 0 || startSpan == 0) return;
     final scale = (startScale * span / startSpan).clamp(1.0, _maxZoomScale);
     final focal = (pointers[0] + pointers[1]) / 2;
     // Keep the point under the pinch focal stationary, then follow the focal
@@ -609,23 +654,26 @@ class _CaptureFullscreenScreenState
     setState(() => _multiTouch = false);
   }
 
-  /// Scale that fits the photo's content rect exactly inside the viewport
-  /// (letterboxed height or width), for the double-tap-to-content zoom. Falls
-  /// back to the classic 2x when the frame cannot be measured yet or fills
-  /// the viewport (no letterbox to close).
-  double _contentRectScale() {
-    final frame = _frameRenderBox();
-    final size = context.size;
-    if (frame == null || size == null) return 2.0;
-    return contentRectFillScale(size, frame.size);
-  }
+  /// Read the actual oriented pixels once per zoom gesture. The expanding
+  /// frame's own bounds include the black margins. The target paints last,
+  /// so use the preview only while the target is still decoding.
+  Size? _decodedPhotoSize() {
+    Size? size;
+    void read(RenderObject node) {
+      if (node is RenderImage) {
+        final image = node.image;
+        if (image != null) {
+          size = Size(image.width.toDouble(), image.height.toDouble());
+        }
+      } else {
+        node.visitChildren(read);
+      }
+    }
 
-  RenderBox? _frameRenderBox() {
-    final photoId = _currentPhotoId;
-    if (photoId == null) return null;
-    final key = _frameKeys[photoId];
-    final context = key?.currentContext;
-    return context?.findRenderObject() as RenderBox?;
+    final frame = _frameKeys[_currentPhotoId]?.currentContext
+        ?.findRenderObject();
+    if (frame != null) read(frame);
+    return size;
   }
 
   void _handleDoubleTap() {
@@ -643,21 +691,18 @@ class _CaptureFullscreenScreenState
       // Double-tap zooms to the photo's content rect (the exact letterboxed
       // fit), so the second tap lands on what the user pointed at instead of
       // an arbitrary 2x.
-      final zoom = _contentRectScale();
-      end = Matrix4.identity()
-        ..translateByDouble(focal.dx, focal.dy, 0, 1)
-        ..scaleByDouble(zoom, zoom, 1, 1)
-        ..translateByDouble(-focal.dx, -focal.dy, 0, 1);
+      final pixels = _zoomImageSize = _decodedPhotoSize();
+      final zoom = size == null || pixels == null
+          ? 2.0
+          : contentRectFillScale(size, pixels);
+      end = _composeTransform(zoom, _clampPan(zoom, focal * (1 - zoom)));
     }
     if (MediaQuery.disableAnimationsOf(context)) {
       _controllerFor(targetPhotoId).value = end;
       return;
     }
     _scaleAnimation = Matrix4Tween(begin: current, end: end).animate(
-      CurvedAnimation(
-        parent: _scaleController,
-        curve: AppMotion.springScaleSettle,
-      ),
+      _scaleController.drive(CurveTween(curve: AppMotion.springScaleSettle)),
     );
     _scaleTargetPhotoId = targetPhotoId;
     _scaleController.forward(from: 0);
@@ -679,12 +724,18 @@ class _CaptureFullscreenScreenState
       Navigator.of(context).pop();
       return;
     }
+    _restoreDismissOffset();
+  }
+
+  void _restoreDismissOffset() {
+    final offset = _dragOffset.value;
+    if (offset == 0) return;
     if (MediaQuery.disableAnimationsOf(context)) {
       _dragOffset.value = 0;
       return;
     }
     _dragAnimation = Tween<double>(begin: offset, end: 0).animate(
-      CurvedAnimation(parent: _dragController, curve: AppMotion.springSnapBack),
+      _dragController.drive(CurveTween(curve: AppMotion.springSnapBack)),
     );
     _dragController.forward(from: 0);
   }
@@ -711,73 +762,65 @@ class _CaptureFullscreenScreenState
       body: Stack(
         fit: StackFit.expand,
         children: [
-          PageView.builder(
-            controller: _pageController,
-            itemCount: _photos.length,
-            onPageChanged: _onPageChanged,
-            // Only allow horizontal swipe when not zoomed and not pinching.
-            physics: _zoomed || _multiTouch
-                ? const NeverScrollableScrollPhysics()
-                : const PageScrollPhysics(),
-            itemBuilder: (context, index) {
-              final photo = _photos[index];
-              final preview = photo.previewImage;
-              final transformController = _controllerFor(photo.id);
-              // The photo this screen was opened with flies in from the
-              // source page's `capture-photo-{id}` hero when one is provided;
-              // adjacent and hero-less photos render without a Hero. The
-              // entry photo is matched BY SNAPSHOT ID, not by index:
-              // prepending adjacent records shifts every index, and pinning
-              // the hero to `initialIndex` moves the tag onto a different
-              // photo mid-flight, leaving the real entry photo rendered in
-              // place under the flying shuttle (a double image).
-              final heroForThisPage = photo.id == _entryPhotoId
-                  ? widget.heroTag
-                  : null;
-              final frame = _FullscreenPhotoFrame(
-                key: ValueKey(
-                  'fullscreen-path-$_sequenceGeneration-${photo.id}',
-                ),
-                previewImage: preview,
-                pathFuture: _pathFutures.putIfAbsent(
-                  photo.id,
-                  photo.resolvePath,
-                ),
-                initialPath: photo.initialPath,
-                missingPhoto: _missingPhoto(context),
-              );
-              // Plain Hero endpoint. No placeholderBuilder and no custom
-              // shuttle: the destination photo must stay hidden while the
-              // source's CapturePhotoHero shuttle flies, otherwise the two
-              // copies read as a ghosted double-image. The entry photo is
-              // matched BY SNAPSHOT ID, not by index 鈥?prepending adjacent
-              // records shifts every index and would retarget the tag.
-              final heroFrame = heroForThisPage == null
-                  ? frame
-                  : Hero(tag: heroForThisPage, child: frame);
+          // A page can cease being current before pointer-up. The listener
+          // must outlive its changing children, including a cancelled swipe.
+          Listener(
+            onPointerDown: _onPointerDown,
+            onPointerMove: _onPointerMove,
+            onPointerUp: _onPointerUpOrCancel,
+            onPointerCancel: _onPointerUpOrCancel,
+            child: PageView.builder(
+              controller: _pageController,
+              itemCount: _photos.length,
+              onPageChanged: _onPageChanged,
+              // Only allow horizontal swipe when not zoomed and not pinching.
+              physics: _zoomed || _multiTouch
+                  ? const NeverScrollableScrollPhysics()
+                  : const PageScrollPhysics(),
+              itemBuilder: (context, index) {
+                final photo = _photos[index];
+                final preview = photo.previewImage;
+                final transformController = _controllerFor(photo.id);
+                // The photo this screen was opened with flies in from the
+                // source page's `capture-photo-{id}` hero when one is provided;
+                // adjacent and hero-less photos render without a Hero. The
+                // entry photo is matched BY SNAPSHOT ID, not by index:
+                // prepending adjacent records shifts every index, and pinning
+                // the hero to `initialIndex` moves the tag onto a different
+                // photo mid-flight, leaving the real entry photo rendered in
+                // place under the flying shuttle (a double image).
+                final heroForThisPage = photo.id == _entryPhotoId
+                    ? widget.heroTag
+                    : null;
+                final frame = _FullscreenPhotoFrame(
+                  key: ValueKey(
+                    'fullscreen-path-$_sequenceGeneration-${photo.id}',
+                  ),
+                  previewImage: preview,
+                  pathFuture: _pathFutures.putIfAbsent(
+                    photo.id,
+                    photo.resolvePath,
+                  ),
+                  initialPath: photo.initialPath,
+                  zoomed: index == _currentPage && _zoomed,
+                  missingPhoto: _missingPhoto(context),
+                );
+                // Plain Hero endpoint. No placeholderBuilder and no custom
+                // shuttle: the destination photo must stay hidden while the
+                // source's CapturePhotoHero shuttle flies, otherwise the two
+                // copies read as a ghosted double-image. The entry photo is
+                // matched BY SNAPSHOT ID, not by index 鈥?prepending adjacent
+                // records shifts every index and would retarget the tag.
+                final heroFrame = heroForThisPage == null
+                    ? frame
+                    : Hero(tag: heroForThisPage, child: frame);
 
-              return KeyedSubtree(
-                key: ValueKey(
-                  'fullscreen-photo-instance-$_sequenceGeneration-${photo.id}',
-                ),
-                child: KeyedSubtree(
-                  key: Key('fullscreen-photo-id-${photo.id}'),
-                  child: Listener(
-                    // Raw pointer feed for the two-finger pinch (see
-                    // [_pinchPointers]); gesture recognizers below keep
-                    // handling tap / double tap / vertical dismiss.
-                    onPointerDown: index == _currentPage
-                        ? _onPointerDown
-                        : null,
-                    onPointerMove: index == _currentPage
-                        ? _onPointerMove
-                        : null,
-                    onPointerUp: index == _currentPage
-                        ? _onPointerUpOrCancel
-                        : null,
-                    onPointerCancel: index == _currentPage
-                        ? _onPointerUpOrCancel
-                        : null,
+                return KeyedSubtree(
+                  key: ValueKey(
+                    'fullscreen-photo-instance-$_sequenceGeneration-${photo.id}',
+                  ),
+                  child: KeyedSubtree(
+                    key: Key('fullscreen-photo-id-${photo.id}'),
                     child: GestureDetector(
                       key: Key('fullscreen-photo-$index'),
                       onTap: _toggleChrome,
@@ -797,6 +840,9 @@ class _CaptureFullscreenScreenState
                       onVerticalDragEnd:
                           (!_zoomed && !_multiTouch && index == _currentPage)
                           ? _onVerticalDragEnd
+                          : null,
+                      onVerticalDragCancel: index == _currentPage
+                          ? _restoreDismissOffset
                           : null,
                       // Only the current page listens to the dismiss drag;
                       // adjacent PageView children stay static so a drag
@@ -863,9 +909,9 @@ class _CaptureFullscreenScreenState
                             ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
           if (_showNewerRetry)
             _edgeRetry(
@@ -953,12 +999,14 @@ class _FullscreenPhotoFrame extends StatefulWidget {
     required this.previewImage,
     required this.pathFuture,
     required this.initialPath,
+    required this.zoomed,
     required this.missingPhoto,
   });
 
   final ImageProvider<Object>? previewImage;
   final Future<String?> pathFuture;
   final String? initialPath;
+  final bool zoomed;
   final Widget missingPhoto;
 
   @override
@@ -968,6 +1016,7 @@ class _FullscreenPhotoFrame extends StatefulWidget {
 class _FullscreenPhotoFrameState extends State<_FullscreenPhotoFrame> {
   bool _previewFailed = false;
   String? _failedTargetPath;
+  String? _displayedPath;
 
   @override
   void didUpdateWidget(covariant _FullscreenPhotoFrame oldWidget) {
@@ -977,6 +1026,7 @@ class _FullscreenPhotoFrameState extends State<_FullscreenPhotoFrame> {
     }
     if (oldWidget.pathFuture != widget.pathFuture) {
       _failedTargetPath = null;
+      _displayedPath = null;
     }
   }
 
@@ -1001,6 +1051,12 @@ class _FullscreenPhotoFrameState extends State<_FullscreenPhotoFrame> {
   @override
   Widget build(BuildContext context) {
     final preview = widget.previewImage;
+    // Decode only for the display while swiping. A zoom requests a separate
+    // higher-resolution entry; gapless playback retains the previous pixels.
+    final screen =
+        MediaQuery.sizeOf(context).longestSide *
+        MediaQuery.devicePixelRatioOf(context);
+    final maxSide = widget.zoomed ? 4096 : screen.ceil().clamp(1024, 2560);
     return FutureBuilder<String?>(
       future: widget.pathFuture,
       initialData: widget.initialPath,
@@ -1024,14 +1080,22 @@ class _FullscreenPhotoFrameState extends State<_FullscreenPhotoFrame> {
                 },
               ),
             if (path != null)
-              Image.file(
-                File(path),
+              Image(
+                image: ResizeImage(
+                  FileImage(File(path)),
+                  width: maxSide,
+                  height: maxSide,
+                  policy: ResizeImagePolicy.fit,
+                ),
                 fit: BoxFit.contain,
                 gaplessPlayback: true,
                 frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                  // A higher-resolution provider starts with a null frame.
+                  // Do not fade out the pixels kept by gaplessPlayback.
+                  if (frame != null) _displayedPath = path;
                   if (wasSynchronouslyLoaded) return child;
                   return AnimatedOpacity(
-                    opacity: frame == null ? 0 : 1,
+                    opacity: _displayedPath == path ? 1 : 0,
                     duration: AppMotion.durationOf(context, AppMotion.short4),
                     curve: AppMotion.standard,
                     child: child,

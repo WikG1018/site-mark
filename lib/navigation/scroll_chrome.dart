@@ -10,8 +10,8 @@ class ScrollChromePolicy {
   ///
   /// Hiding requires a deliberate drag; revealing takes less effort. Travel
   /// is per gesture, not accumulated from unrelated reading adjustments.
-  static const double hideThreshold = 72;
-  static const double showThreshold = 36;
+  static const double hideThreshold = 88;
+  static const double showThreshold = 42;
   static const double topRevealExtent = 64;
 
   bool visible = true;

@@ -69,7 +69,7 @@ void main() {
     ]);
     await pumpScreen(tester, storage: storage);
 
-    expect(find.text('SiteMark 应用内数据占用（不含系统相册）'), findsOneWidget);
+    expect(find.text('应用占用（不含系统相册）'), findsOneWidget);
     expect(find.text('10 MB'), findsOneWidget);
     expect(find.text('1 MB'), findsOneWidget);
     expect(find.text('2 MB'), findsOneWidget);
