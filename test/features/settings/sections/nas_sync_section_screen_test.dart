@@ -153,8 +153,11 @@ void main() {
     await tester.enterText(find.byKey(const Key('nas-root-field')), '/dav');
     await tester.tap(find.byKey(const Key('nas-enable-switch')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('nas-save-button')));
-    await tester.tap(find.byKey(const Key('nas-save-button')));
+    final save = find.byKey(const Key('nas-save-button'));
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    expect(save.hitTestable(), findsOneWidget);
+    await tester.tap(save);
     await tester.pumpAndSettle();
 
     final config = await database.nasSyncConfig();

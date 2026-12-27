@@ -17,6 +17,7 @@ import 'package:sitemark/features/capture/capture_detail_screen.dart';
 import 'package:sitemark/features/capture/capture_image_preview.dart';
 import 'package:sitemark/l10n/app_strings.dart';
 import 'package:sitemark/platform/platform_services.dart';
+import 'package:sitemark/shared/ui/adaptive_segmented_button.dart';
 import 'package:sitemark/workflow/capture_media_service.dart';
 import 'package:sitemark_system_api/sitemark_system_api.dart';
 
@@ -62,6 +63,7 @@ void main() {
     bool settle = true,
     bool includeInitialCapture = false,
     bool originalDeleted = false,
+    bool renderedExists = true,
     Locale locale = const Locale('zh'),
     CaptureStatus status = CaptureStatus.ready,
     CaptureFailureCode failureCode = CaptureFailureCode.processingFailed,
@@ -117,7 +119,7 @@ void main() {
 
     files = _DetailFiles();
     if (originalExists) files.existing.add('/private/original.jpg');
-    files.existing.add('/rendered/capture-1.jpg');
+    if (renderedExists) files.existing.add('/rendered/capture-1.jpg');
     platform = _DetailPlatform()
       ..metadataByPath['/private/original.jpg'] = ImageMetadataResult(
         width: 4000,
@@ -452,6 +454,35 @@ void main() {
     );
     await disposeDetail(tester);
   });
+
+  testWidgets(
+    'missing watermark defaults to the original, explicit tabs stay authoritative',
+    (tester) async {
+      await pumpReadyDetail(
+        tester,
+        originalExists: true,
+        renderedExists: false,
+      );
+      final toggle = find.byType(AdaptiveSegmentedButton<CapturePreviewSource>);
+      Set<CapturePreviewSource> selected() => tester
+          .widget<AdaptiveSegmentedButton<CapturePreviewSource>>(toggle)
+          .selected;
+      CapturePreviewSource preview() => tester
+          .widget<CaptureImagePreview>(find.byType(CaptureImagePreview))
+          .source;
+      expect(selected(), {CapturePreviewSource.original});
+      expect(preview(), CapturePreviewSource.original);
+      await tester.tap(find.byKey(const Key('show-watermarked')));
+      await tester.pumpAndSettle();
+      expect(selected(), {CapturePreviewSource.watermarked});
+      expect(preview(), CapturePreviewSource.watermarked);
+      await tester.tap(find.byKey(const Key('show-original')));
+      await tester.pumpAndSettle();
+      expect(selected(), {CapturePreviewSource.original});
+      expect(preview(), CapturePreviewSource.original);
+      await disposeDetail(tester);
+    },
+  );
 
   testWidgets('original preview keeps the record photo Hero tag', (
     tester,

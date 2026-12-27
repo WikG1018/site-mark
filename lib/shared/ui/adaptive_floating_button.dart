@@ -30,7 +30,7 @@ class AdaptiveFloatingButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final extended = label != null;
-    final foreground = Theme.of(context).colorScheme.onSurface;
+    final foreground = Theme.of(context).colorScheme.primary;
     const radius = BorderRadius.all(AppRadius.pill);
     // PressScale owns the press/tap gesture (scale-down under the finger,
     // spring settle on release); the ink-free glass pill keeps its hover
@@ -66,6 +66,7 @@ class AdaptiveFloatingButton extends StatelessWidget {
       // same material family without a per-list-card blur cost, and the same
       // chrome depth keeps every hover at one altitude.
       blurOnAndroid: true,
+      style: GlassSurfaceStyle.floating,
       boxShadow: AppShadow.chrome(context),
       child: PressScale(
         // No press haptic: the FAB opens a screen — a navigation hop is not

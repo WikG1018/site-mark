@@ -116,7 +116,7 @@ class AdaptivePageScaffold extends StatelessWidget {
         ? ListView(padding: const EdgeInsets.all(20), children: [body])
         : body;
     // Plain Color, not WidgetState: M3 otherwise swaps to surfaceContainer.
-    final appBarColor = Theme.of(context).colorScheme.surface;
+    final appBarColor = Theme.of(context).scaffoldBackgroundColor;
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: PreferredSize(

@@ -46,6 +46,7 @@ class _CaptureEditScreenState extends ConsumerState<CaptureEditScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.captureId != widget.captureId) {
       _initialized = false;
+      _working = false;
       _captureFuture = ref.read(databaseProvider).captureById(widget.captureId);
     }
   }
@@ -70,7 +71,14 @@ class _CaptureEditScreenState extends ConsumerState<CaptureEditScreen> {
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    final route = ModalRoute.of(context);
+    if (_working ||
+        route == null ||
+        !route.isCurrent ||
+        !_formKey.currentState!.validate()) {
+      return;
+    }
+    final capture = _captureFuture;
     setState(() => _working = true);
     try {
       await ref
@@ -86,19 +94,21 @@ class _CaptureEditScreenState extends ConsumerState<CaptureEditScreen> {
               updateWatermarkTime: true,
             ),
           );
-      if (!mounted) return;
-      setState(() => _working = false);
-      if (context.canPop()) {
-        context.pop();
-      } else {
-        context.go(
-          '/projects/${widget.projectId}/captures/${widget.captureId}',
-        );
-      }
     } catch (_) {
-      if (!mounted) return;
-      setState(() => _working = false);
-      showAppToast(context, AppStrings.of(context).regenerationFailed);
+      if (mounted && capture == _captureFuture && route.isCurrent) {
+        showAppToast(context, AppStrings.of(context).regenerationFailed);
+      }
+      return;
+    } finally {
+      if (mounted && capture == _captureFuture) {
+        setState(() => _working = false);
+      }
+    }
+    if (!mounted || capture != _captureFuture || !route.isCurrent) return;
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/projects/${widget.projectId}/captures/${widget.captureId}');
     }
   }
 
@@ -106,6 +116,7 @@ class _CaptureEditScreenState extends ConsumerState<CaptureEditScreen> {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     return FutureBuilder<CaptureRecord?>(
+      key: ValueKey(widget.captureId),
       future: _captureFuture,
       builder: (context, snapshot) {
         final capture = snapshot.data;

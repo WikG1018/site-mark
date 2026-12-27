@@ -1,6 +1,6 @@
 # SiteMark 动效 / 材质规范（Phase E）
 
-> 版本：2026-09-23（2026-10-23 追加 Flutter Dock 无色玻璃透镜）。导航新样式本批只在 Flutter 实现，鸿蒙不自动同步；其他跨平台既有参数仍按原规范。
+> 版本：2026-09-23（2026-12-27 更新 Flutter 组件、悬浮材质及导航）。导航新样式本批只在 Flutter 实现，鸿蒙不自动同步；其他跨平台既有参数仍按原规范。
 > 对标：小米澎湃OS「生命感美学」。**重要前提**：小米未公开第三方 App 的动效数值规范；本文所有数值均为**工程选择**（★），不是小米官方要求。可直接引用的一手依据只有 MiSans 授权与 MiHaptic 触感体系（★★★）。
 > 跨项目调研原文（可信度分级、许可细节、MiHaptic 映射表）：交接机桌面 `小米澎湃OS设计规范调研-2026-09.md`（不在仓库内）。
 
@@ -30,11 +30,17 @@
 | Token | 值 | 用途 |
 | --- | --- | --- |
 | `short4` | 180ms | 图标/透明度微交互、弹窗退出 |
-| `pageTransition` / `medium2` | 260ms | 路由转场、面板进出 |
+| `pageTransition` / `medium2` | 316ms | 路由转场、面板进出 |
 | `medium4` | 320ms | 缩放动画、列表 entrance |
 | `long2` | 500ms | 惯性收尾、大位移 |
-| `dockTravel` | 360ms | 指示器点击滑移、拖动松手归位 |
-| `scrollChrome` | 360ms | 顶栏与底栏同步收放 |
+| `rootSwitch` / `dockTravel` | 333ms | 页面与镜片统一时序，拖动时镜片直接跟手 |
+| `segmentTravel` | 266ms | 水平分段底托滑动 |
+| `themeReveal` | 500ms | Android 在外观页面切换主题，从点按位置展开 |
+| `scrollChrome` | 400ms | 顶栏与底栏同步收放 |
+
+主页面采用边缘相接的不透明横向滑动，连续点按时从上一帧相同曲线的当前位置继续。Android 下级页面只渐变背景遮罩，不让前后两层文字叠化。iOS 分段控件及页面侧滑返回保留原生路径。减少动画时跳过自定义转场和主题扩散。
+
+项目水印页仅以该项目最近一张保留原图的已完成记录做预览。空项目、文件不可读时使用中性网格，不借用别的项目或已加水印的成片。透明度仅作用于衬底，标题为项目名，不显示示例编号。预览不改动原图或成片。
 
 ### 3.2 曲线与弹簧
 
@@ -52,7 +58,7 @@ Flutter iOS 默认弹簧族（mass 0.5 / stiffness 100–140），三档阻尼�
 
 ### 3.3 统一弹窗 / 面板（`AppMotion.dialogStyleOf` / `sheetStyleOf`）
 
-- 进：`springSnapBack`，dialog 220ms / sheet 260ms。
+- 进：`springSnapBack`，dialog 220ms / sheet 316ms。
 - 出：`standardAccelerate`，`short4`。
 - reduce-motion：`AnimationStyle.noAnimation`。
 
@@ -66,11 +72,11 @@ Flutter iOS 默认弹簧族（mass 0.5 / stiffness 100–140），三档阻尼�
 
 | 场景 | 行为 |
 | --- | --- |
-| 全屏看图双击 | 内容矩形缩放（`contentRectFillScale`），测不到 frame 回退 2x |
+| 全屏看图双击 | 以实际解码的图片宽高计算填宽倍率（上限 4x）；尚未出图或已填宽时回退 2x。切换清晰度不重新淡出 |
 | 全屏看图拖拽 | 橡皮筋 0.25；松手惯性 ×0.18 + 边界弹簧收尾 |
 | 列表行进出场 | `capturePagedItemEntrance`：fade + 4% 上移，`springSlideRise`；冷启动顶部 `entranceSettledCount` 行不动 |
-| 照片 Hero | cover→contain 交叉淡化 shutte；入口帧封印防重影 |
-| 按压缩放 | `PressScale` / `PressScaleView`，`kInteractivePressScale = 0.96` |
+| 照片 Hero | 列表缩略图长边限制 192–512 px；点开后从缩略图交接到详情图，一次只绘制一张，按真实比例从 cover 过渡到 contain |
+| 按压缩放 | `PressScale` / `PressScaleView`，`kInteractivePressScale = 0.982` |
 | 弹窗 / 面板 | `dialogStyleOf` / `sheetStyleOf` |
 
 ## 4. 形状与深度 token（★，`lib/design_tokens.dart`）
@@ -106,7 +112,7 @@ Flutter iOS 默认弹簧族（mass 0.5 / stiffness 100–140），三档阻尼�
 ## 5. 玻璃材质（★，`lib/shared/ui/glass_surface.dart`）
 
 **集中配方 `GlassChrome`**：标准材质 opacity **0.58** / blurSigma **20** 保持不变。
-页面不得复制配方；Dock 通过 `GlassSurfaceStyle.navigation/lens` 使用下述明确角色，其余组件仍为 `standard`。
+页面不得复制配方；Dock 通过 `GlassSurfaceStyle.navigation/lens` 使用下述明确角色，悬浮拍摄按钮和批量栏用 `floating`，固定内容用 `content`（实底、无模糊），普通提示仍为 `standard`。
 
 | 层 | 说明 |
 | --- | --- |
@@ -123,7 +129,7 @@ Flutter iOS 默认弹簧族（mass 0.5 / stiffness 100–140），三档阻尼�
 ### 5.1 无色玻璃灵动指示器（2026-10-23，v1.0.33）
 
 - 用户明确要求无色玻璃，不使用淡绿色或主题主色填充指示器。
-- 外壳中性冷白/炭灰，浅色填充 0.76、深色 0.84；只有外壳使用一次 σ20 背景模糊。
+- 外壳中性冷白/炭灰，浅色填充 0.89、深色 0.875；只有外壳使用一次 σ20 背景模糊。
 - 透镜为无色半透明材质，以渐变边缘高光、微弱接触影和移动反光产生玻璃观感；不增加第二次模糊或 overlay 混合层。
 - 指示器使用 `dockTravel` / `dockGlide`，页面保留 `rootSwitch` / `emphasized`；形变包络由 `AppMotion.dockLensDeformation` 提供，移动时横向拉伸、纵向轻压，结束恢复精确静态尺寸。
 - 快速反向切换同时继承当前位置与形变；横向拖动指示器时跟手，松手归位并切换一次，取消不导航。按压当前项轻微压扁，取消后复原。不改变页面状态生命周期；可选 FAB 增删不能重建 Dock 状态。
@@ -132,14 +138,14 @@ Flutter iOS 默认弹簧族（mass 0.5 / stiffness 100–140），三档阻尼�
 
 ### 5.2 滚动收放（2026-10-23 修订）
 
-同一次手指拖动累计 72dp 才隐藏，反向累计 36dp 显示；距顶部 64dp 内保持显示。每次开始/结束拖动清空累计量，不跨手势累加，惯性与程序滚动不改变隐藏意图。搜索、选择和打开筛选面板仍强制显示。顶栏与 Dock 同用 `scrollChrome` / `scrollChromeGlide`，减少动画时立即定位。
+同一次手指拖动累计 88dp 才隐藏，反向累计 42dp 显示；距顶部 64dp 内保持显示。每次开始/结束拖动清空累计量，不跨手势累加，惯性与程序滚动不改变隐藏意图。搜索、选择和打开筛选面板仍强制显示。顶栏与 Dock 同用 `scrollChrome` / `scrollChromeGlide`，减少动画时立即定位。
 
 ## 6. 按压与触感（★★★ MiHaptic 映射，★ 落地）
 
 ### 6.1 按压形态
 
 - 指针驱动（`Listener` 原始指针，非 `GestureDetector`——后者有 ~100ms 死区）。
-- 缩放 0.96；reduce-motion 下完全静止。
+- 缩放 0.982；reduce-motion 下完全静止。
 - 变暗 ≤8%（如用）。
 
 ### 6.2 触感契约（勿回退）
@@ -176,6 +182,7 @@ Flutter iOS 默认弹簧族（mass 0.5 / stiffness 100–140），三档阻尼�
 1. 动效 / 触感 / 帧率结论**只认真机**（Android 真机 + 鸿蒙真机），模拟器与单测不得替代。
 2. 上线前逐场景录屏 A/B（对照系统相机 / 一流 App）。
 3. Android 中低端机必测列表滚动与弹窗 blur。
+4. 千条记录基准需显式启用：`flutter drive --profile --no-dds -d <真机ID> --dart-define=SITEMARK_PROFILE_TEST=true --driver=test_driver/ui_audit_driver.dart --target=integration_test/performance_test.dart`。使用专用测试设备，分别检查有图、缺图两项报告；有图必须解码列表和详情两个尺寸。常规 `flutter test` 不包含该基准。
 
 ## 10. 预测返回
 

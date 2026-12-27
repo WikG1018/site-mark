@@ -94,6 +94,7 @@ class _CaptureDetailScreenState extends ConsumerState<CaptureDetailScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.projectId != widget.projectId ||
         oldWidget.captureId != widget.captureId) {
+      _previewSource = CapturePreviewSource.bestAvailable;
       _invalidateFileInfo();
     }
   }
@@ -136,6 +137,24 @@ class _CaptureDetailScreenState extends ConsumerState<CaptureDetailScreen> {
     setState(_invalidateFileInfo);
   }
 
+  CapturePreviewSource _sourceFor(
+    CaptureRecord capture,
+    CaptureFileInfo? info,
+  ) {
+    if (capture.originalDeletedAt != null ||
+        (info != null && info.originalState != OriginalPhotoState.retained)) {
+      return CapturePreviewSource.watermarked;
+    }
+    if (_previewSource != CapturePreviewSource.bestAvailable || info == null) {
+      return _previewSource;
+    }
+    // Once inspected, use the same concrete source for the label, the
+    // preview and any fullscreen pages. Explicit choices never fall back.
+    return capture.status == CaptureStatus.ready && info.watermarked != null
+        ? CapturePreviewSource.watermarked
+        : CapturePreviewSource.original;
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
@@ -144,12 +163,14 @@ class _CaptureDetailScreenState extends ConsumerState<CaptureDetailScreen> {
     final outputPaths = ref.watch(captureOutputPathsProvider);
     final querySource = ref.watch(captureQueryRepositoryProvider);
     return StreamBuilder<Project?>(
+      key: ValueKey(_projectId),
       stream: database.watchProjectById(_projectId),
       builder: (context, projectSnapshot) {
         final projectActive =
             projectSnapshot.data?.lifecycleStatus ==
             ProjectLifecycleStatus.active;
         return StreamBuilder<CaptureRecord?>(
+          key: ValueKey(_captureId),
           stream: database.watchCaptureById(_captureId),
           initialData: widget.initialCapture,
           builder: (context, snapshot) {
@@ -190,13 +211,7 @@ class _CaptureDetailScreenState extends ConsumerState<CaptureDetailScreen> {
                 final info = infoSnapshot.data;
                 final originalRetained =
                     info?.originalState == OriginalPhotoState.retained;
-                final effectiveSource = info == null
-                    ? capture.originalDeletedAt != null
-                          ? CapturePreviewSource.watermarked
-                          : CapturePreviewSource.bestAvailable
-                    : originalRetained
-                    ? _previewSource
-                    : CapturePreviewSource.watermarked;
+                final effectiveSource = _sourceFor(capture, info);
                 final failureCode = capture.status == CaptureStatus.failed
                     ? CaptureFailureCode.fromStorage(capture.failureReason)
                     : null;
@@ -241,6 +256,9 @@ class _CaptureDetailScreenState extends ConsumerState<CaptureDetailScreen> {
                         capture: capture,
                         outputPaths: outputPaths,
                         source: effectiveSource,
+                        missingWatermarkHint: canEdit
+                            ? strings.watermarkedRecreateHint
+                            : null,
                         // Paired with the fullscreen page's Hero (also
                         // capture-photo-{id}) so opening fullscreen flies the
                         // photo in; the outer Hero below hosts this same tag.
@@ -359,7 +377,7 @@ class _CaptureDetailScreenState extends ConsumerState<CaptureDetailScreen> {
                             Padding(
                               padding: const EdgeInsets.only(bottom: 12),
                               child: _PreviewSourceToggle(
-                                source: _previewSource,
+                                source: effectiveSource,
                                 onChanged: (source) => setState(() {
                                   _previewSource = source;
                                 }),
@@ -798,11 +816,7 @@ class _PreviewSourceToggle extends StatelessWidget {
           label: Text(strings.originalPhoto, key: const Key('show-original')),
         ),
       ],
-      selected: {
-        source == CapturePreviewSource.bestAvailable
-            ? CapturePreviewSource.watermarked
-            : source,
-      },
+      selected: {source},
       onSelectionChanged: (selection) {
         if (selection.isNotEmpty) onChanged(selection.first);
       },

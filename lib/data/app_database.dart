@@ -1384,6 +1384,25 @@ ORDER BY
     )..where((row) => row.id.equals('global'))).getSingle();
   }
 
+  /// One unmarked photo for the in-project preview. Never decode published
+  /// images (which already contain a stamp), or load a project's full history.
+  Future<CaptureRecord?> latestPreviewOriginal(String projectId) {
+    return (select(captureRecords)
+          ..where(
+            (row) =>
+                row.projectId.equals(projectId) &
+                row.status.equals(CaptureStatus.ready.name) &
+                row.originalDeletedAt.isNull(),
+          )
+          ..orderBy([
+            (row) =>
+                OrderingTerm.desc(coalesce([row.capturedAt, row.createdAt])),
+            (row) => OrderingTerm.desc(row.id),
+          ])
+          ..limit(1))
+        .getSingleOrNull();
+  }
+
   Future<CaptureCarryForwardDraft?> latestCapturedDraft(String projectId) {
     final query = select(captureRecords)
       ..where(

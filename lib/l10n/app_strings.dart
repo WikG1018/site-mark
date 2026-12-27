@@ -436,6 +436,9 @@ class AppStrings {
   String get watermarkSettings => _english ? 'Watermark settings' : '水印设置';
   String get projectWatermarkSettings =>
       _english ? 'Project watermark settings' : '此项目水印设置';
+  String get watermarkSettingsSaveFailed => _english
+      ? 'Could not save watermark settings. Please try again.'
+      : '水印设置保存失败，请重试。';
   String get watermarkSettingsHint => _english
       ? 'Use a consistent engineering template. New captures and regenerated photos use these settings.'
       : '使用统一的工程水印模板；新拍照片和重新生成的成片会采用这些设置。';
@@ -616,9 +619,9 @@ class AppStrings {
       : '拖动滑块调整水印字体大小（80%–160%）';
 
   // App-private storage accounting. System MediaStore photos are excluded.
-  String get storageScope => _english
-      ? 'SiteMark app data usage (system gallery excluded)'
-      : 'SiteMark 应用内数据占用（不含系统相册）';
+  String get storageScope =>
+      _english ? 'App storage (excludes gallery)' : '应用占用（不含系统相册）';
+  String get storageScopeCompact => _english ? 'Excl. gallery' : '占用（不含相册）';
   // 二级菜单入口使用的短标签（storageScope 太长，不适合 ListTile 标题）。
   String get storageMenuLabel => _english ? 'Storage' : '储存';
   String get storageTotal => _english ? 'Total' : '合计';
@@ -699,6 +702,9 @@ class AppStrings {
   String get publishedNo => _english ? 'No' : '否';
   String get watermarkedUnavailable =>
       _english ? 'Watermarked photo not yet available' : '成片尚未生成';
+  String get watermarkedRecreateHint => _english
+      ? 'Watermarked photo unavailable. Choose Edit record in the top-right menu to regenerate it.'
+      : '成片不可用，可从右上角菜单选择“编辑记录”重新生成。';
   String get originalClearedSnackbar => _english ? 'Original cleared' : '原图已清理';
   String get deleteOriginal => _english ? 'Delete original' : '删除原图';
   String get originalCleared => _english ? 'Original cleared' : '原图已清理';

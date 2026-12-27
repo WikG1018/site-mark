@@ -10,8 +10,10 @@ import 'package:sitemark/motion.dart';
 
 void main() {
   test('root and page transition durations use the visual-system timings', () {
-    expect(AppMotion.rootSwitch, const Duration(milliseconds: 220));
-    expect(AppMotion.pageTransition, const Duration(milliseconds: 260));
+    expect(AppMotion.rootSwitch, const Duration(milliseconds: 333));
+    expect(AppMotion.pageTransition, const Duration(milliseconds: 316));
+    expect(AppMotion.dockTravel, AppMotion.rootSwitch);
+    expect(AppMotion.scrollChrome, const Duration(milliseconds: 400));
     // Photo lists keep ~4 extra card heights laid out so fast flings do not
     // dispose thumbnails before they re-enter the viewport.
     expect(AppMotion.photoListCacheExtent, const ScrollCacheExtent.pixels(500));
@@ -106,28 +108,23 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const Key('project-detail-route-fade')), findsNothing);
-      final pushFades = tester.widgetList<FadeTransition>(
-        find.descendant(
-          of: find.byKey(const Key('project-detail-route-clip')),
-          matching: find.byType(FadeTransition),
-        ),
+      final page = find.byKey(const Key('project-detail-content'));
+      final slide = find.byKey(const Key('project-detail-route-slide'));
+      expect(
+        find.descendant(of: slide, matching: find.byType(FadeTransition)),
+        findsNothing,
       );
-      expect(pushFades, isNotEmpty);
-      // Mid-push the page is mostly opaque and settles fully opaque at rest —
-      // a light enter fade, not a full-page fade-out.
-      expect(pushFades.every((fade) => fade.opacity.value > 0.7), isTrue);
-      expect(pushFades.every((fade) => fade.opacity.value < 1.0), isTrue);
-      // Enter scale settles from 0.985 → 1.0 on the page body.
-      final scale = tester.widget<Transform>(
-        find.byKey(const Key('android-page-scale')),
-      );
-      expect(scale, isNotNull);
+      expect(find.byKey(const Key('android-page-scale')), findsNothing);
+      expect(tester.getTopLeft(page).dx, inExclusiveRange(0, 800));
+      expect(find.byKey(const Key('android-route-scrim')), findsOneWidget);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
   });
 
-  testWidgets('Android pop slides the page out with a fade', (tester) async {
+  testWidgets('Android pop moves opaque page out while fading the scrim', (
+    tester,
+  ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final controller = AnimationController(
       vsync: tester,

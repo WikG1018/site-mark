@@ -159,12 +159,10 @@ class RootBranchContainer extends StatefulWidget {
 
   /// Screen-width fraction each branch travels during a root tab switch.
   ///
-  /// Shorter than a full-width pan so the switch feels snappier and costs
-  /// fewer pixels of overdraw; paired with progress-based opacity so any
-  /// remaining uncovered strip stays visually soft. Interrupt planning still
-  /// keeps the union of page spans covering the viewport [0, 1].
+  /// Two opaque pages meet at their edges, so their titles and photos
+  /// cannot bleed into one another, even when the target changes mid-pan.
   @visibleForTesting
-  static const double branchTravel = 0.45;
+  static const double branchTravel = 1.0;
 
   /// Plans the next dock-switch animation's page offsets.
   ///
@@ -308,7 +306,7 @@ class _RootBranchContainerState extends State<RootBranchContainer>
       currentIndex: _currentIndex,
       targetIndex: widget.currentIndex,
       interruptProgress: interrupted
-          ? AppMotion.emphasized.transform(_controller.value)
+          ? AppMotion.dockGlide.transform(_controller.value)
           : null,
     );
     _fromIndex = _currentIndex;
@@ -326,17 +324,13 @@ class _RootBranchContainerState extends State<RootBranchContainer>
   Widget build(BuildContext context) {
     assert(widget.currentIndex >= 0);
     assert(widget.currentIndex < widget.children.length);
-    // Android pairs the shorter travel pan with a distance-based fade so
-    // mid-transition both pages dim instead of competing for the same pixels.
-    final fadeDuringSwitch =
-        defaultTargetPlatform == TargetPlatform.android && !_disableAnimations;
     return ClipRect(
       child: AnimatedBuilder(
         animation: _controller,
         // Branch page trees are passed as [child] so animation ticks only
         // rebuild the transform wrappers, not the branch content.
         builder: (context, child) {
-          final progress = AppMotion.emphasized.transform(_controller.value);
+          final progress = AppMotion.dockGlide.transform(_controller.value);
           final transitioning =
               !_disableAnimations &&
               _controller.value < 1 &&
@@ -354,13 +348,6 @@ class _RootBranchContainerState extends State<RootBranchContainer>
                       index != _currentIndex &&
                       !(transitioning && _activeTweens.containsKey(index)),
                   child: RepaintBoundary(
-                    // Partial-width horizontal slide with opacity crossfade:
-                    // pages travel [branchTravel] of one screen width while
-                    // fading by |dx|/travel so the switch feels snappy without
-                    // flashing the scaffold. [_activeTweens] holds each
-                    // visible page's (start, end) offset; pages still
-                    // on-screen when a switch is interrupted keep sliding out
-                    // so no background gap shows.
                     child: Builder(
                       builder: (context) {
                         final dx =
@@ -371,22 +358,6 @@ class _RootBranchContainerState extends State<RootBranchContainer>
                                 progress,
                               )!
                             : 0.0;
-                        // Asymmetric FadeThrough: the outgoing page dims
-                        // quickly so mid-switch at most one full-page
-                        // saveLayer is active; the incoming page stays mostly
-                        // opaque so the switch never flashes the scaffold.
-                        // Opacity==1 skips the saveLayer entirely at rest.
-                        double opacity = 1.0;
-                        if (transitioning &&
-                            _activeTweens.containsKey(index) &&
-                            fadeDuringSwitch) {
-                          final distance =
-                              dx.abs() / RootBranchContainer.branchTravel;
-                          final end = _activeTweens[index]!.$2;
-                          opacity = end == 0
-                              ? (1.0 - distance * 0.35).clamp(0.0, 1.0)
-                              : (1.0 - distance * 1.6).clamp(0.0, 1.0);
-                        }
                         final branch = HeroMode(
                           enabled: index == _currentIndex,
                           child: TickerMode(
@@ -400,21 +371,11 @@ class _RootBranchContainerState extends State<RootBranchContainer>
                             ),
                           ),
                         );
-                        return opacity >= 1.0
-                            ? FractionalTranslation(
-                                key: Key('root-branch-translation-$index'),
-                                translation: Offset(dx, 0),
-                                child: branch,
-                              )
-                            : Opacity(
-                                key: Key('root-branch-opacity-$index'),
-                                opacity: opacity,
-                                child: FractionalTranslation(
-                                  key: Key('root-branch-translation-$index'),
-                                  translation: Offset(dx, 0),
-                                  child: branch,
-                                ),
-                              );
+                        return FractionalTranslation(
+                          key: Key('root-branch-translation-$index'),
+                          translation: Offset(dx, 0),
+                          child: branch,
+                        );
                       },
                     ),
                   ),

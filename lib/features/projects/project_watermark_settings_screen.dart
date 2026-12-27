@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +9,7 @@ import 'package:sitemark/data/app_database.dart';
 import 'package:sitemark/design_tokens.dart';
 import 'package:sitemark/l10n/app_strings.dart';
 import 'package:sitemark/shared/ui/adaptive_progress.dart';
+import 'package:sitemark/shared/ui/adaptive_toast.dart';
 import 'package:sitemark/shared/ui/adaptive_page_scaffold.dart';
 import 'package:sitemark/shared/ui/adaptive_segmented_button.dart';
 import 'package:sitemark/motion.dart';
@@ -32,18 +36,36 @@ class _ProjectWatermarkSettingsScreenState
   double? _fontScale;
   bool _saving = false;
   late Future<Project?> _projectFuture;
+  late Future<CaptureRecord?> _preview;
+
+  void _load() {
+    final db = ref.read(databaseProvider);
+    _projectFuture = db.projectById(widget.projectId);
+    _preview = _loadPreview(db, widget.projectId);
+  }
+
+  Future<CaptureRecord?> _loadPreview(AppDatabase db, String projectId) async {
+    // The preview can fail before the project FutureBuilder mounts its child.
+    // A missing preview must never prevent editing the project settings.
+    try {
+      return await db.latestPreviewOriginal(projectId);
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
-    _projectFuture = ref.read(databaseProvider).projectById(widget.projectId);
+    _load();
   }
 
   @override
   void didUpdateWidget(covariant ProjectWatermarkSettingsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.projectId != widget.projectId) {
-      _projectFuture = ref.read(databaseProvider).projectById(widget.projectId);
+      _load();
+      _saving = false;
       _position = null;
       _opacity = null;
       _accentColorArgb = null;
@@ -59,6 +81,7 @@ class _ProjectWatermarkSettingsScreenState
       title: strings.projectWatermarkSettings,
       iosBodyPadding: EdgeInsets.zero,
       body: FutureBuilder<Project?>(
+        key: ValueKey(widget.projectId),
         future: _projectFuture,
         builder: (context, snapshot) {
           final project = snapshot.data;
@@ -112,32 +135,67 @@ class _ProjectWatermarkSettingsScreenState
                         colors: [Color(0xFF8D9AA5), Color(0xFF4E5A65)],
                       ),
                     ),
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: CustomPaint(painter: _PreviewGridPainter()),
-                        ),
-                        AnimatedOpacity(
-                          key: const Key('watermark-preview-opacity'),
-                          opacity: _opacity!,
-                          duration: AppMotion.durationOf(
-                            context,
-                            AppMotion.short4,
-                          ),
-                          child: Align(
-                            alignment: _position == 'bottomRight'
-                                ? Alignment.bottomRight
-                                : Alignment.bottomLeft,
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: _WatermarkPreviewCard(
-                                accentColor: Color(_accentColorArgb!),
-                                fontScale: _fontScale!,
+                    child: FutureBuilder<CaptureRecord?>(
+                      key: ValueKey(project.id),
+                      future: _preview,
+                      builder: (context, snapshot) {
+                        final capture = snapshot.data;
+                        final time =
+                            capture?.watermarkTime ?? capture?.capturedAt;
+                        return Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            CustomPaint(painter: _PreviewGridPainter()),
+                            if (capture != null)
+                              Image.file(
+                                File(capture.originalPath),
+                                key: ValueKey(capture.id),
+                                excludeFromSemantics: true,
+                                fit: BoxFit.cover,
+                                cacheWidth:
+                                    (MediaQuery.sizeOf(context).width *
+                                            MediaQuery.devicePixelRatioOf(
+                                              context,
+                                            ))
+                                        .ceil()
+                                        .clamp(256, 1080),
+                                errorBuilder: (_, _, _) =>
+                                    const SizedBox.shrink(),
+                              ),
+                            AnimatedAlign(
+                              key: const Key('watermark-preview-position'),
+                              duration: AppMotion.durationOf(
+                                context,
+                                AppMotion.pageTransition,
+                              ),
+                              curve: AppMotion.dockGlide,
+                              alignment: _position == 'bottomRight'
+                                  ? Alignment.bottomRight
+                                  : Alignment.bottomLeft,
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: _WatermarkPreviewCard(
+                                    title: project.name,
+                                    content: capture == null
+                                        ? '${strings.workLocation} · ${strings.workContent}'
+                                        : '${capture.workLocation} · ${capture.workContent}',
+                                    time: time == null
+                                        ? strings.watermarkTime
+                                        : DateFormat(
+                                            'yyyy-MM-dd HH:mm',
+                                          ).format(time.toLocal()),
+                                    opacity: _opacity!,
+                                    accentColor: Color(_accentColorArgb!),
+                                    fontScale: _fontScale!,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                        ),
-                      ],
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -249,6 +307,9 @@ class _ProjectWatermarkSettingsScreenState
   }
 
   Future<void> _save(AppDatabase database) async {
+    final route = ModalRoute.of(context);
+    if (_saving || route == null || !route.isCurrent) return;
+    final project = _projectFuture;
     setState(() => _saving = true);
     try {
       await database.updateProjectWatermarkSettings(
@@ -258,9 +319,23 @@ class _ProjectWatermarkSettingsScreenState
         accentColorArgb: _accentColorArgb!,
         fontScale: _fontScale!,
       );
-      if (mounted) context.pop();
+    } catch (_) {
+      if (mounted && project == _projectFuture && route.isCurrent) {
+        showAppToast(
+          context,
+          AppStrings.of(context).watermarkSettingsSaveFailed,
+        );
+      }
+      return;
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted && project == _projectFuture) setState(() => _saving = false);
+    }
+    // A popped page stays mounted during its reverse transition.
+    if (mounted &&
+        project == _projectFuture &&
+        route.isCurrent &&
+        context.canPop()) {
+      context.pop();
     }
   }
 }
@@ -303,10 +378,16 @@ class _ResourceUnavailableState extends StatelessWidget {
 
 class _WatermarkPreviewCard extends StatelessWidget {
   const _WatermarkPreviewCard({
+    required this.title,
+    required this.content,
+    required this.time,
+    required this.opacity,
     required this.accentColor,
     required this.fontScale,
   });
 
+  final String title, content, time;
+  final double opacity;
   final Color accentColor;
   final double fontScale;
 
@@ -318,9 +399,11 @@ class _WatermarkPreviewCard extends StatelessWidget {
       height: 1.4,
     );
     return Container(
+      key: const Key('watermark-preview-panel'),
+      constraints: const BoxConstraints(maxWidth: 236),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.55),
+        color: const Color(0xff081412).withValues(alpha: opacity),
         borderRadius: const BorderRadius.all(AppRadius.xs),
         border: Border(left: BorderSide(color: accentColor, width: 3)),
       ),
@@ -329,14 +412,26 @@ class _WatermarkPreviewCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'SM-2026-0001',
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: baseStyle.copyWith(
-              color: accentColor,
+              color: Colors.white,
               fontWeight: FontWeight.w600,
             ),
           ),
-          Text('2026-07-21 10:24', style: baseStyle),
-          Text('31.2304°N 121.4737°E', style: baseStyle),
+          Text(
+            content,
+            style: baseStyle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text(
+            time,
+            style: baseStyle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ],
       ),
     );

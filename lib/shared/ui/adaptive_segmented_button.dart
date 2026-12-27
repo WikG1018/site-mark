@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sitemark/design_tokens.dart';
+import 'package:sitemark/motion.dart';
 
 /// Segmented selection that follows each platform's control shape.
 ///
@@ -58,6 +59,15 @@ class AdaptiveSegmentedButton<T extends Object> extends StatelessWidget {
           final vertical =
               constraints.hasBoundedWidth &&
               widest * segments.length > constraints.maxWidth;
+          final index = selected.length == 1
+              ? segments.indexWhere((s) => s.value == selected.single)
+              : -1;
+          final moving =
+              !vertical &&
+              constraints.hasBoundedWidth &&
+              index >= 0 &&
+              segments.length > 1;
+          final colors = Theme.of(context).colorScheme;
           final control = SegmentedButton<T>(
             segments: vertical
                 ? [
@@ -101,8 +111,86 @@ class AdaptiveSegmentedButton<T extends Object> extends StatelessWidget {
                       ),
                     ),
                   )
+                : moving
+                ? (style ?? const ButtonStyle()).copyWith(
+                    backgroundColor: const WidgetStatePropertyAll(
+                      Colors.transparent,
+                    ),
+                    side: const WidgetStatePropertyAll(BorderSide.none),
+                    foregroundColor: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.disabled)) {
+                        return colors.onSurface.withValues(alpha: .38);
+                      }
+                      return states.contains(WidgetState.selected)
+                          ? colors.primary
+                          : colors.onSurfaceVariant;
+                    }),
+                  )
                 : style,
           );
+          if (moving) {
+            final contrast = MediaQuery.highContrastOf(context);
+            final dark = colors.brightness == Brightness.dark;
+            const pill = BorderRadius.all(AppRadius.pill);
+            return Stack(
+              fit: StackFit.passthrough,
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: dark
+                            ? colors.surfaceContainerLowest
+                            : Color.lerp(
+                                colors.surfaceContainerHighest,
+                                colors.onSurface,
+                                .035,
+                              ),
+                        borderRadius: pill,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(3),
+                        child: AnimatedAlign(
+                          duration: AppMotion.durationOf(
+                            context,
+                            AppMotion.segmentTravel,
+                          ),
+                          curve: AppMotion.dockGlide,
+                          alignment: AlignmentDirectional(
+                            2 * index / (segments.length - 1) - 1,
+                            0,
+                          ),
+                          child: FractionallySizedBox(
+                            widthFactor: 1 / segments.length,
+                            heightFactor: 1,
+                            child: DecoratedBox(
+                              key: const Key('segment-highlight'),
+                              decoration: BoxDecoration(
+                                color: dark
+                                    ? colors.surfaceContainerHighest
+                                    : colors.surface,
+                                borderRadius: pill,
+                                border: Border.all(
+                                  color: contrast
+                                      ? colors.primary
+                                      : Colors.white.withValues(
+                                          alpha: dark ? .14 : .75,
+                                        ),
+                                  width: contrast ? 1.5 : .65,
+                                ),
+                                boxShadow: AppShadow.segment(context),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                control,
+              ],
+            );
+          }
           return vertical
               ? SizedBox(width: constraints.maxWidth, child: control)
               : control;

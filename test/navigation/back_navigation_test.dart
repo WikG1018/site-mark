@@ -17,9 +17,105 @@ import 'package:sitemark/platform/capture_form_draft_store.dart';
 import 'package:sitemark/platform/memory_pressure_coordinator.dart';
 import 'package:sitemark/platform/platform_services.dart';
 import 'package:sitemark/workflow/capture_template_service.dart';
+import 'package:sitemark/workflow/capture_workflow.dart';
 import 'package:sitemark_system_api/sitemark_system_api.dart';
 
 void main() {
+  testWidgets(
+    'system back reverses an entering Android route without jumping',
+    (tester) async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      await db.createProject(id: 'p', name: 'Test');
+      final container = ProviderContainer(
+        overrides: [databaseProvider.overrideWithValue(db)],
+      );
+      try {
+        final router = container.read(routerProvider);
+        await _pumpProductionRouter(
+          tester,
+          container: container,
+          router: router,
+          locale: const Locale('zh'),
+        );
+        for (final fraction in [0.1, 0.3, 0.6, 0.9]) {
+          unawaited(router.push('/projects/p'));
+          await tester.pump();
+          await tester.pump(AppMotion.medium2 * fraction);
+          final page = find.byType(ProjectDetailScreen);
+          final before = tester.getTopLeft(page).dx;
+          expect(before, greaterThan(0));
+          await tester.binding.handlePopRoute();
+          await tester.pump();
+          expect(
+            tester.getTopLeft(page).dx,
+            closeTo(before, 0.5),
+            reason: 'reversing at $fraction',
+          );
+          await tester.pumpAndSettle();
+          expect(page, findsNothing);
+        }
+      } finally {
+        await _disposeRouter(tester, container, db);
+      }
+    },
+  );
+
+  for (final edit in [false, true]) {
+    testWidgets(
+      'back while saving ${edit ? "edits" : "settings"} cannot pop twice',
+      (tester) async {
+        final db = _DelayedSaveDatabase();
+        await _seedBackFilterRecords(db);
+        final container = ProviderContainer(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            captureWorkflowProvider.overrideWithValue(_DelayedRegeneration(db)),
+          ],
+        );
+        try {
+          final router = container.read(routerProvider);
+          await _pumpProductionRouter(
+            tester,
+            container: container,
+            router: router,
+            locale: const Locale('zh'),
+          );
+          const project = '/projects/project-1';
+          const detail = '$project/captures/capture-2026';
+          unawaited(router.push(project));
+          await _pumpBounded(tester);
+          if (edit) {
+            unawaited(router.push(detail));
+            await _pumpBounded(tester);
+          }
+          unawaited(router.push(edit ? '$detail/edit' : '$project/settings'));
+          await _pumpBounded(tester);
+          final save = find.text(edit ? '重新生成水印' : '保存');
+          if (!edit) {
+            await tester.scrollUntilVisible(
+              save,
+              230,
+              scrollable: find.byType(Scrollable).first,
+            );
+            await tester.pumpAndSettle();
+          }
+          await tester.tap(save);
+          await tester.pump();
+          expect(db.started, isTrue);
+          await tester.binding.handlePopRoute();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 40));
+          expect(router.state.uri.path, edit ? detail : project);
+          db.gate.complete();
+          await _pumpBounded(tester);
+          expect(router.state.uri.path, edit ? detail : project);
+        } finally {
+          await _disposeRouter(tester, container, db);
+        }
+      },
+    );
+  }
+
   testWidgets(
     'production records route closes filter sheet then clears applied project and date filters',
     (tester) async {
@@ -370,6 +466,18 @@ void main() {
   );
 }
 
+Future<void> _disposeRouter(
+  WidgetTester tester,
+  ProviderContainer container,
+  AppDatabase db,
+) async {
+  await tester.pumpWidget(const SizedBox.shrink());
+  await tester.pump();
+  container.dispose();
+  await tester.pump(const Duration(milliseconds: 1));
+  await tester.runAsync(db.close);
+}
+
 Future<void> _pumpProductionRouter(
   WidgetTester tester, {
   required ProviderContainer container,
@@ -458,6 +566,49 @@ Future<void> _seedBackFilterRecords(AppDatabase database) async {
     location: 'Second project location',
     capturedAt: DateTime(2026, 8, 5, 10),
   );
+}
+
+class _DelayedSaveDatabase extends AppDatabase {
+  _DelayedSaveDatabase() : super.forTesting(NativeDatabase.memory());
+  final gate = Completer<void>();
+  bool started = false;
+
+  @override
+  Future<Project> updateProjectWatermarkSettings({
+    required String projectId,
+    required String position,
+    required double opacity,
+    required int accentColorArgb,
+    required double fontScale,
+  }) async {
+    started = true;
+    await gate.future;
+    return super.updateProjectWatermarkSettings(
+      projectId: projectId,
+      position: position,
+      opacity: opacity,
+      accentColorArgb: accentColorArgb,
+      fontScale: fontScale,
+    );
+  }
+}
+
+class _DelayedRegeneration implements CaptureWorkflow {
+  _DelayedRegeneration(this.db);
+  final _DelayedSaveDatabase db;
+
+  @override
+  Future<CaptureRecord> regenerateCapture({
+    required String captureId,
+    required CaptureEdits edits,
+  }) async {
+    db.started = true;
+    await db.gate.future;
+    return (await db.captureById(captureId))!;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _BackPlatform implements PlatformServices {

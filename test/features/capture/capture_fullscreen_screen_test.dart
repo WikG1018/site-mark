@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -86,9 +87,14 @@ Future<void> doubleTapViewer(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+ImageProvider<Object> _baseImage(Image image) {
+  final provider = image.image;
+  return provider is ResizeImage ? provider.imageProvider : provider;
+}
+
 List<String> paintedFilePaths(WidgetTester tester) => tester
     .widgetList<Image>(find.byType(Image))
-    .map((image) => image.image)
+    .map(_baseImage)
     .whereType<FileImage>()
     .map((provider) => provider.file.path)
     .toList(growable: false);
@@ -154,8 +160,8 @@ String fullscreenPhotoState(WidgetTester tester, Finder scope) {
 Finder fileImageForPath(String path) => find.byWidgetPredicate(
   (widget) =>
       widget is Image &&
-      widget.image is FileImage &&
-      (widget.image as FileImage).file.path == path,
+      _baseImage(widget) is FileImage &&
+      (_baseImage(widget) as FileImage).file.path == path,
 );
 
 bool hasRenderedError(Finder image) => find
@@ -252,6 +258,35 @@ void main() {
           .any((image) => image.image != null),
       isTrue,
     );
+  });
+
+  testWidgets('zoom upgrades keep the decoded frame visible', (tester) async {
+    final path = File('assets/branding/sitemark-icon.png').absolute.path;
+    await pumpFullscreenPhoto(
+      tester,
+      CaptureFullscreenPhoto.resolved(path: path),
+    );
+    final viewer = find.byType(InteractiveViewer);
+    await pumpUntilPhotoCondition(
+      tester,
+      condition: 'first fullscreen pixels',
+      isSatisfied: () => hasDecodedImage(tester, viewer),
+      maxAttempts: 40,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(viewer);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tap(viewer);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
+    await tester.pump();
+    expect(viewerScale(tester), greaterThan(1.01));
+    expect(hasDecodedImage(tester, viewer), isTrue);
+    final fades = tester.widgetList<AnimatedOpacity>(
+      find.descendant(of: viewer, matching: find.byType(AnimatedOpacity)),
+    );
+    expect(fades.every((fade) => fade.opacity == 1), isTrue);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('fullscreen paints preview on its first black frame', (
@@ -1486,7 +1521,120 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
   });
 
-  testWidgets('double tap closes a known letterboxed content rect', (
+  testWidgets(
+    'decoded portrait zoom fills the width, even after a tap on the margin',
+    (tester) async {
+      final bytes = await tester.runAsync(() async {
+        final image = await createTestImage(width: 200, height: 600);
+        try {
+          return (await image.toByteData(
+            format: ui.ImageByteFormat.png,
+          ))!.buffer.asUint8List();
+        } finally {
+          image.dispose();
+        }
+      });
+      await pumpFullscreenPhoto(
+        tester,
+        CaptureFullscreenPhoto(
+          id: 'portrait',
+          previewImage: MemoryImage(bytes!),
+          resolvePath: () async => null,
+        ),
+      );
+      final viewer = find.byType(InteractiveViewer);
+      await pumpUntilPhotoCondition(
+        tester,
+        condition: 'portrait frame',
+        isSatisfied: () => hasDecodedImage(tester, viewer),
+      );
+      expect(tester.getSize(viewer), const Size(800, 600));
+      await tester.tapAt(const Offset(20, 300));
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tapAt(const Offset(20, 300));
+      await tester.pumpAndSettle();
+      expect(viewerScale(tester), closeTo(4, 0.001));
+      expect(viewerPan(tester).dx, closeTo(-1200, 0.5));
+      await doubleTapViewer(tester);
+      expect(viewerScale(tester), closeTo(1, 0.001));
+    },
+  );
+
+  testWidgets('slow swipes crossing page boundaries release their pointers', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2376);
+    tester.view.devicePixelRatio = 2.7;
+    addTearDown(tester.view.reset);
+    final photos = List.generate(
+      4,
+      (i) =>
+          CaptureFullscreenPhoto(id: 'photo-$i', resolvePath: () async => null),
+    );
+    final sequence = CaptureFullscreenSequence(
+      current: photos.first,
+      loader: (direction, anchor) async =>
+          direction == CaptureFullscreenDirection.older &&
+              anchor == photos.first.id
+          ? photos.skip(1).toList()
+          : [],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: CaptureFullscreenScreen.sequence(sequence: sequence),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final controller = tester
+        .widget<PageView>(find.byType(PageView))
+        .controller!;
+    for (final page in [1, 2, 3, 2]) {
+      final reverse = page < controller.page!;
+      final finger = await tester.startGesture(Offset(reverse ? 42 : 358, 440));
+      for (var step = 1; step <= 17; step++) {
+        await finger.moveBy(
+          Offset(reverse ? 18 : -18, 0),
+          timeStamp: Duration(milliseconds: 20 * step),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await finger.up(timeStamp: const Duration(milliseconds: 370));
+      await tester.pumpAndSettle();
+      expect(controller.page, page);
+      final cancelled = await tester.startGesture(const Offset(202, 432));
+      await cancelled.cancel();
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets(
+    'full screen caps initial photo decode and requests more detail on zoom',
+    (tester) async {
+      await pumpHost(tester);
+      ResizeImage target() =>
+          tester.widget<Image>(fileImageForPath('/nonexistent-photo.jpg')).image
+              as ResizeImage;
+      final first = target();
+      expect(first.policy, ResizeImagePolicy.fit);
+      expect(first.width, lessThanOrEqualTo(2560));
+      expect(first.height, first.width);
+      await doubleTapViewer(tester);
+      expect(target().width, greaterThan(first.width!));
+      expect(target().height, lessThanOrEqualTo(4096));
+    },
+  );
+
+  testWidgets('double tap falls back to 2x when no frame can be measured', (
     tester,
   ) async {
     // Geometry is owned by [contentRectFillScale] (covered above). This

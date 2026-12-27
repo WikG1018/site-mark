@@ -16,7 +16,7 @@ import 'package:sitemark/shared/ui/adaptive_toast.dart';
 
 /// Fallback version/build used when [PackageInfo.fromPlatform] fails (e.g. in
 /// unit tests where no platform plugin is available).
-const _fallbackPackageInfo = (version: '1.0.34', buildNumber: '49');
+const _fallbackPackageInfo = (version: '1.0.35', buildNumber: '50');
 
 class AboutSectionScreen extends ConsumerStatefulWidget {
   const AboutSectionScreen({super.key});
@@ -260,7 +260,10 @@ class _AboutSectionScreenState extends ConsumerState<AboutSectionScreen> {
                 ),
               ListTile(
                 key: const Key('check-for-updates'),
-                leading: const Icon(Icons.system_update_alt_outlined),
+                leading: Icon(
+                  Icons.system_update_rounded,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
                 title: Text(strings.checkForUpdates),
                 subtitle: status == null ? null : Text(status),
                 trailing: _checking

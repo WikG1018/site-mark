@@ -260,6 +260,46 @@ String previewFilePath(WidgetTester tester) =>
     (previewResizeImage(tester).imageProvider as FileImage).file.path;
 
 void main() {
+  testWidgets('pending ready preview never announces failure until resolved', (
+    tester,
+  ) async {
+    final paths = _DelayedOutputPaths();
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: const [
+          AppStrings.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Center(
+          child: SizedBox.square(
+            dimension: 96,
+            child: CaptureImagePreview(
+              capture: _record(id: 'photo', status: CaptureStatus.ready),
+              outputPaths: paths,
+              thumbnail: true,
+              fileExists: (_) => false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('失败'), findsNothing);
+    expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
+    expect(
+      tester.getSize(find.byKey(const Key('photo-pending'))),
+      const Size.square(96),
+    );
+    paths.renderedPath.complete('/missing');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('photo-pending')), findsNothing);
+    expect(find.text('失败'), findsOneWidget);
+  });
+
   testWidgets('thumbnail preview keeps a 192 pixel cache dimension', (
     tester,
   ) async {
@@ -392,46 +432,48 @@ void main() {
     );
   });
 
-  testWidgets('Hero thumbnail shares the high-DPI flight cache key', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 3;
-    tester.view.physicalSize = const Size(1200, 2400);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    final capture = _record(id: 'capture-1', status: CaptureStatus.ready);
+  testWidgets(
+    'Hero thumbnail uses a bounded aspect-preserving decode at high DPI',
+    (tester) async {
+      tester.view.devicePixelRatio = 3;
+      tester.view.physicalSize = const Size(1200, 2400);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final capture = _record(id: 'capture-1', status: CaptureStatus.ready);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('zh'),
-        supportedLocales: AppStrings.supportedLocales,
-        localizationsDelegates: const [
-          AppStrings.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        home: Scaffold(
-          body: SizedBox(
-            width: 96,
-            height: 96,
-            child: CaptureImagePreview(
-              capture: capture,
-              outputPaths: _FakeOutputPaths(),
-              thumbnail: true,
-              heroTag: 'capture-photo-capture-1',
-              fileExists: (_) => true,
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: SizedBox(
+              width: 96,
+              height: 96,
+              child: CaptureImagePreview(
+                capture: capture,
+                outputPaths: _FakeOutputPaths(),
+                thumbnail: true,
+                heroTag: 'capture-photo-capture-1',
+                fileExists: (_) => true,
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(previewResizeImage(tester).width, 1200);
-    expect(previewResizeImage(tester).height, isNull);
-    expect(previewFilePath(tester), '/private/rendered/capture-1.jpg');
-  });
+      expect(previewResizeImage(tester).width, 384);
+      expect(previewResizeImage(tester).height, 384);
+      expect(previewResizeImage(tester).policy, ResizeImagePolicy.fit);
+      expect(previewFilePath(tester), '/private/rendered/capture-1.jpg');
+    },
+  );
 
   testWidgets(
     'Hero destination paints the list-resolved image before async lookup',
@@ -595,7 +637,7 @@ void main() {
     expect(previewResizeImage(tester).width, 800);
   });
 
-  testWidgets('fullscreen preview keeps full-resolution decoding', (
+  testWidgets('fullscreen preview bounds initial decoding without cropping', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -621,7 +663,14 @@ void main() {
         matching: find.byType(Image),
       ),
     );
-    expect(fullscreenImage.image, isNot(isA<ResizeImage>()));
+    final decode = fullscreenImage.image as ResizeImage;
+    expect(decode.policy, ResizeImagePolicy.fit);
+    expect(decode.width, inInclusiveRange(1024, 2560));
+    expect(decode.height, decode.width);
+    expect(
+      (decode.imageProvider as FileImage).file.path,
+      '/rendered/capture-1.jpg',
+    );
   });
 
   testWidgets('fullscreen opens current-only then loads adjacent query pages', (
@@ -1084,7 +1133,8 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byIcon(Icons.broken_image_outlined), findsOneWidget);
+    expect(find.byKey(const Key('photo-pending')), findsOneWidget);
+    expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
 
     originalExists.complete(true);
     renderedExists.complete(true);
@@ -1165,7 +1215,7 @@ void main() {
     );
   });
 
-  testWidgets('source change keeps the handoff image through delayed failure', (
+  testWidgets('a failed explicit lookup retires the previous handoff', (
     tester,
   ) async {
     final paths = _DelayedOutputPaths();
@@ -1217,14 +1267,46 @@ void main() {
     expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
 
     originalExists.complete(false);
-    await tester.pump();
-    await tester.pump();
-    expect(find.byKey(const Key('rendered-preview-capture-1')), findsOneWidget);
-    expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('rendered-preview-capture-1')), findsNothing);
+    expect(find.text('原图缺失'), findsOneWidget);
 
     paths.renderedPath.complete('/private/rendered/capture-1.jpg');
     await tester.pump();
   });
+
+  testWidgets(
+    'an original handoff cannot be opened under the watermarked tab',
+    (tester) async {
+      final record = _record(id: 'photo', status: CaptureStatus.ready);
+      final paths = _DelayedOutputPaths();
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: CaptureImagePreview(
+            capture: record,
+            outputPaths: paths,
+            fileExists: (_) => false,
+            source: CapturePreviewSource.watermarked,
+            initialImagePath: record.originalPath,
+            heroDestination: true,
+          ),
+        ),
+      );
+      expect(find.byKey(const Key('capture-image-open-photo')), findsNothing);
+      paths.renderedPath.complete('/missing.jpg');
+      await tester.pumpAndSettle();
+      expect(find.text('成片尚未生成'), findsOneWidget);
+      expect(find.byKey(const Key('original-preview-photo')), findsNothing);
+    },
+  );
 
   testWidgets('disposing preview ignores a late path result', (tester) async {
     final paths = _DelayedOutputPaths();
@@ -1303,7 +1385,8 @@ void main() {
       await tester.pump();
 
       expect(find.byKey(const Key('original-preview-capture-1')), findsNothing);
-      expect(find.byIcon(Icons.broken_image_outlined), findsOneWidget);
+      expect(find.byKey(const Key('photo-pending')), findsOneWidget);
+      expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
 
       paths.renderedPath.complete('/private/rendered/capture-2.jpg');
       await tester.pumpAndSettle();

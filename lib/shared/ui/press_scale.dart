@@ -7,7 +7,7 @@ import 'package:sitemark/motion.dart';
 
 /// Default scale under the finger for interactive surfaces. Cramped
 /// surfaces can pass a larger [PressScaleView.scaleDown] (less shrink).
-const double kInteractivePressScale = 0.96;
+const double kInteractivePressScale = 0.982;
 
 /// Visual press response for any tappable surface: the child scales down
 /// under the finger with a spring settle on release, so press feedback no

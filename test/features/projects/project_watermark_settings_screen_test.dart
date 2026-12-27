@@ -41,8 +41,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  BoxDecoration previewDecoration(WidgetTester t) =>
+      t
+              .widget<Container>(
+                find.byKey(const Key('watermark-preview-panel')),
+              )
+              .decoration!
+          as BoxDecoration;
   testWidgets(
-    'preview skips opacity animation when system motion is disabled',
+    'preview skips position animation when system motion is disabled',
     (tester) async {
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(disableAnimations: true);
@@ -52,8 +59,8 @@ void main() {
       await pumpWatermarkSettings(tester);
       expect(
         tester
-            .widget<AnimatedOpacity>(
-              find.byKey(const Key('watermark-preview-opacity')),
+            .widget<AnimatedAlign>(
+              find.byKey(const Key('watermark-preview-position')),
             )
             .duration,
         Duration.zero,
@@ -61,31 +68,51 @@ void main() {
     },
   );
 
+  testWidgets('early preview read failure leaves the settings usable', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 850));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await database.close();
+    database = _PreviewFailureDatabase();
+    await database.createProject(id: 'project-1', name: '东区厂房改造');
+    await pumpWatermarkSettings(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('watermark-preview-panel')), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+    await tester.ensureVisible(find.text('右下'));
+    await tester.tap(find.text('右下'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<AnimatedAlign>(
+            find.byKey(const Key('watermark-preview-position')),
+          )
+          .alignment,
+      Alignment.bottomRight,
+    );
+  });
+
   testWidgets('preview reflects the persisted watermark parameters', (
     tester,
   ) async {
     await pumpWatermarkSettings(tester);
 
     expect(find.byKey(const Key('watermark-preview')), findsOneWidget);
-    expect(find.text('SM-2026-0001'), findsOneWidget);
+    expect(find.text('SM-2026-0001'), findsNothing);
+    expect(find.text('东区厂房改造'), findsOneWidget);
 
-    final opacity = tester.widget<AnimatedOpacity>(
-      find.byKey(const Key('watermark-preview-opacity')),
-    );
-    expect(opacity.opacity, 0.78);
-    expect(opacity.duration, const Duration(milliseconds: 180));
+    final decoration = previewDecoration(tester);
+    expect(decoration.color!.a, closeTo(.78, .001));
 
-    final align = tester.widget<Align>(
-      find.descendant(
-        of: find.byKey(const Key('watermark-preview')),
-        matching: find.byType(Align),
-      ),
+    final align = tester.widget<AnimatedAlign>(
+      find.byKey(const Key('watermark-preview-position')),
     );
     expect(align.alignment, Alignment.bottomLeft);
 
-    final number = tester.widget<Text>(find.text('SM-2026-0001'));
-    expect(number.style?.color, const Color(0xff37c58b));
-    expect(number.style?.fontSize, 11.0);
+    final title = tester.widget<Text>(find.text('东区厂房改造'));
+    expect(title.style?.color, Colors.white);
+    expect((decoration.border! as Border).left.color, const Color(0xff37c58b));
   });
 
   testWidgets('preview follows the opacity slider while dragging', (
@@ -105,10 +132,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final opacity = tester.widget<AnimatedOpacity>(
-      find.byKey(const Key('watermark-preview-opacity')),
-    );
-    expect(opacity.opacity, 0.95);
+    expect(previewDecoration(tester).color!.a, closeTo(.95, .001));
+    expect(tester.widget<Text>(find.text('东区厂房改造')).style!.color, Colors.white);
   });
 
   testWidgets('preview follows position and accent color changes', (
@@ -126,11 +151,8 @@ void main() {
     await tester.ensureVisible(find.text('右下'));
     await tester.tap(find.text('右下'));
     await tester.pumpAndSettle();
-    final align = tester.widget<Align>(
-      find.descendant(
-        of: find.byKey(const Key('watermark-preview')),
-        matching: find.byType(Align),
-      ),
+    final align = tester.widget<AnimatedAlign>(
+      find.byKey(const Key('watermark-preview-position')),
     );
     expect(align.alignment, Alignment.bottomRight);
 
@@ -142,14 +164,53 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('accent-blue')));
     await tester.tap(find.byKey(const Key('accent-blue')));
     await tester.pumpAndSettle();
-    final number = tester.widget<Text>(find.text('SM-2026-0001'));
-    expect(number.style?.color, const Color(0xff1565c0));
+    expect(
+      (previewDecoration(tester).border! as Border).left.color,
+      const Color(0xff1565c0),
+    );
 
     // The preview is display-only: nothing is persisted until 保存 is tapped.
     final project = await database.projectById('project-1');
     expect(project?.watermarkPosition, 'bottomLeft');
     expect(project?.watermarkAccentColorArgb, 0xff37c58b);
   });
+
+  test(
+    'preview only uses the most recent retained original from this project',
+    () async {
+      await database.createProject(id: 'another', name: '北区');
+      Future<void> add(String id, String projectId, int hour) async {
+        await database.createPendingCapture(
+          id: id,
+          projectId: projectId,
+          originalPath: '/private/$id.jpg',
+          workLocation: 'area',
+          workContent: 'notes',
+          photographer: 'tester',
+          watermarkLocaleCode: 'zh',
+          locationResolution: 'unavailable',
+        );
+        await database.markCaptured(
+          captureId: id,
+          capturedAt: DateTime(2026, 12, 27, hour),
+        );
+        await database.markRendering(captureId: id, originalSha256: 'b' * 64);
+        await database.markReady(
+          captureId: id,
+          publishedUri: 'content://media/$id',
+        );
+      }
+
+      await add('first', 'project-1', 10);
+      await add('newest', 'project-1', 11);
+      await add('other', 'another', 12);
+      expect((await database.latestPreviewOriginal('project-1'))?.id, 'newest');
+      await database.markOriginalDeleted('newest');
+      expect((await database.latestPreviewOriginal('project-1'))?.id, 'first');
+      await database.markOriginalDeleted('first');
+      expect(await database.latestPreviewOriginal('project-1'), isNull);
+    },
+  );
 
   testWidgets('shows 9 accent chips', (tester) async {
     await pumpWatermarkSettings(tester);
@@ -219,6 +280,13 @@ void main() {
     );
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
+}
+
+class _PreviewFailureDatabase extends AppDatabase {
+  _PreviewFailureDatabase() : super.forTesting(NativeDatabase.memory());
+  @override
+  Future<CaptureRecord?> latestPreviewOriginal(String projectId) =>
+      Future.error(StateError('preview unavailable'));
 }
 
 class _ThrowingProjectDatabase extends AppDatabase {

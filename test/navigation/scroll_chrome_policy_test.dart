@@ -10,8 +10,8 @@ void main() {
     test(
       'requires deliberate travel and makes revealing easier than hiding',
       () {
-        expect(ScrollChromePolicy.hideThreshold, 72);
-        expect(ScrollChromePolicy.showThreshold, 36);
+        expect(ScrollChromePolicy.hideThreshold, 88);
+        expect(ScrollChromePolicy.showThreshold, 42);
       },
     );
 
@@ -47,7 +47,7 @@ void main() {
 
     test('shows again after an upward delta past the show threshold', () {
       final policy = ScrollChromePolicy();
-      policy.apply(delta: 80, offset: 200);
+      policy.apply(delta: ScrollChromePolicy.hideThreshold, offset: 200);
 
       expect(
         policy.apply(delta: -ScrollChromePolicy.showThreshold, offset: 160),
@@ -73,7 +73,11 @@ void main() {
         final policy = ScrollChromePolicy();
 
         expect(
-          policy.apply(delta: 80, offset: 400, forceVisible: true),
+          policy.apply(
+            delta: ScrollChromePolicy.hideThreshold,
+            offset: 400,
+            forceVisible: true,
+          ),
           isFalse,
         );
         expect(policy.visible, isTrue);
@@ -82,7 +86,7 @@ void main() {
 
     test('forceVisible reveals chrome that was already hidden', () {
       final policy = ScrollChromePolicy();
-      policy.apply(delta: 80, offset: 400);
+      policy.apply(delta: ScrollChromePolicy.hideThreshold, offset: 400);
 
       expect(policy.apply(delta: 20, offset: 420, forceVisible: true), isTrue);
       expect(policy.visible, isTrue);
@@ -90,7 +94,7 @@ void main() {
 
     test('stays visible near the top of the list', () {
       final policy = ScrollChromePolicy();
-      policy.apply(delta: 80, offset: 400);
+      policy.apply(delta: ScrollChromePolicy.hideThreshold, offset: 400);
 
       expect(
         policy.apply(delta: 20, offset: ScrollChromePolicy.topRevealExtent),

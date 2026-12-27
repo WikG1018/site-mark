@@ -32,11 +32,17 @@ class ProjectSummaryCard extends StatelessWidget {
             Expanded(
               child: Text(
                 summary.project.name,
-                style: Theme.of(context).textTheme.titleMedium,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontSize: 17.5,
+                  height: 24 / 17.5,
+                ),
               ),
             ),
             const SizedBox(width: 8),
-            const Icon(Icons.chevron_right),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: Theme.of(context).colorScheme.outline,
+            ),
           ],
         ),
         const SizedBox(height: 10),
@@ -72,6 +78,7 @@ class ProjectRecentThumbnails extends StatelessWidget {
           captureId: id,
           outputPaths: outputPaths,
           addTrailingGap: index != captureIds.length - 1,
+          trimEnds: captureIds.length > 1 && index == captureIds.length - 1,
         ),
     ],
   );
@@ -83,11 +90,13 @@ class _ProjectThumbnail extends StatefulWidget {
     required this.captureId,
     required this.outputPaths,
     required this.addTrailingGap,
+    required this.trimEnds,
   });
 
   final String captureId;
   final CaptureOutputPaths outputPaths;
   final bool addTrailingGap;
+  final bool trimEnds;
 
   @override
   State<_ProjectThumbnail> createState() => _ProjectThumbnailState();
@@ -124,35 +133,38 @@ class _ProjectThumbnailState extends State<_ProjectThumbnail> {
       padding: EdgeInsetsDirectional.only(end: widget.addTrailingGap ? 6 : 0),
       child: AspectRatio(
         aspectRatio: 1,
-        child: ClipRRect(
-          borderRadius: const BorderRadius.all(AppRadius.sm),
-          child: RepaintBoundary(
-            child: FutureBuilder<File?>(
-              key: ObjectKey(_file),
-              future: _file,
-              builder: (context, snapshot) {
-                final file = snapshot.data;
-                if (file == null) {
-                  return _ThumbnailPlaceholder(
-                    key: Key(
-                      'project-thumbnail-placeholder-${widget.captureId}',
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: widget.trimEnds ? 3 : 0),
+          child: ClipRRect(
+            borderRadius: const BorderRadius.all(AppRadius.sm),
+            child: RepaintBoundary(
+              child: FutureBuilder<File?>(
+                key: ObjectKey(_file),
+                future: _file,
+                builder: (context, snapshot) {
+                  final file = snapshot.data;
+                  if (file == null) {
+                    return _ThumbnailPlaceholder(
+                      key: Key(
+                        'project-thumbnail-placeholder-${widget.captureId}',
+                      ),
+                    );
+                  }
+                  return Image.file(
+                    file,
+                    key: Key('project-thumbnail-${widget.captureId}'),
+                    fit: BoxFit.cover,
+                    cacheWidth: 192,
+                    gaplessPlayback: true,
+                    excludeFromSemantics: true,
+                    errorBuilder: (_, _, _) => _ThumbnailPlaceholder(
+                      key: Key(
+                        'project-thumbnail-placeholder-${widget.captureId}',
+                      ),
                     ),
                   );
-                }
-                return Image.file(
-                  file,
-                  key: Key('project-thumbnail-${widget.captureId}'),
-                  fit: BoxFit.cover,
-                  cacheWidth: 192,
-                  gaplessPlayback: true,
-                  excludeFromSemantics: true,
-                  errorBuilder: (_, _, _) => _ThumbnailPlaceholder(
-                    key: Key(
-                      'project-thumbnail-placeholder-${widget.captureId}',
-                    ),
-                  ),
-                );
-              },
+                },
+              ),
             ),
           ),
         ),
@@ -190,6 +202,7 @@ class _ProjectSummaryMetadata extends StatelessWidget {
         _MetaChip(
           key: Key('project-status-badge-${project.lifecycleStatus.name}'),
           label: statusLabel,
+          emphasis: true,
         ),
         if (project.isPinned) _MetaChip(label: strings.projectPinnedBadge),
         _MetaChip(label: strings.projectPhotoCount(summary.captureCount)),
@@ -200,7 +213,8 @@ class _ProjectSummaryMetadata extends StatelessWidget {
 }
 
 class _MetaChip extends StatelessWidget {
-  const _MetaChip({super.key, required this.label});
+  const _MetaChip({super.key, required this.label, this.emphasis = false});
+  final bool emphasis;
 
   final String label;
 
@@ -210,10 +224,16 @@ class _MetaChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
+        color: emphasis ? scheme.primaryContainer : scheme.surface,
         borderRadius: const BorderRadius.all(AppRadius.pill),
       ),
-      child: Text(label, style: Theme.of(context).textTheme.labelMedium),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: emphasis ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
     );
   }
 }
